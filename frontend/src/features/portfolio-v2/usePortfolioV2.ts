@@ -67,6 +67,7 @@ export function usePortfolioV2(range: Range) {
   return {
     assets: assetList, snapshots: snapList, runs: runList, fx: fx.data, ai: ai.data,
     loading: assets.isPending || snaps.isPending,
+    retrying: assets.failureCount > 0 || snaps.failureCount > 0,
     isError: assets.isError || snaps.isError,
     summary, series, platforms, colors, totalChange, priced,
     activeRun, activeDone, activeTotal,

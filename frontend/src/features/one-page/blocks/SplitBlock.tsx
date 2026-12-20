@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { ActionSheet, Button, EmptyState, IconButton, Notice, SegmentedTabs, ShowMore, Skeleton, useShowMore, useToast } from "../../../ui";
+import { ActionSheet, Button, EmptyState, IconButton, Notice, SegmentedTabs, ShowMore, Skeleton, useShowMore, useToast, LoadingState } from "../../../ui";
 import { useSplitPayments } from "../../../data/queries";
 import { useDeleteSplit } from "../../../data/mutations";
 import { outstandingByCurrency, splitGroups } from "../../../utils/split";
@@ -68,7 +68,7 @@ export function SplitBlock() {
     >
       {splits.isError && <Notice>Could not load split payments.</Notice>}
       {splits.isPending ? (
-        <Skeleton height={160} />
+        <LoadingState label="Loading split payments…" height={160} retrying={splits.failureCount > 0} />
       ) : (splits.data ?? []).length === 0 ? (
         <EmptyState
           icon="split"

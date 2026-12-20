@@ -10,7 +10,7 @@ export { SearchField } from "./SearchField";
 export { Picker, type PickerOption } from "./Picker";
 export { Rating } from "./Rating";
 export { DateField, DatePickerSheet, MonthField } from "./DatePicker";
-export { Widget, StatTile, Badge, Dot, ProgressBar, ProgressRing, EmptyState, Skeleton, ScreenSkeleton, Notice } from "./Display";
+export { Widget, StatTile, Badge, Dot, ProgressBar, ProgressRing, EmptyState, Skeleton, ScreenSkeleton, Notice, LoadingState } from "./Display";
 export { Sheet, FormSheet } from "./Sheet";
 export { ActionSheet, type ActionSheetAction } from "./ActionSheet";
 export { Alert } from "./Alert";

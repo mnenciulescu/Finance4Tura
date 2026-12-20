@@ -1,7 +1,6 @@
 import { lazy, Suspense, useMemo, useState } from "react";
 import {
-  ActionSheet, Button, Dot, Notice, PrivateValue, PullDownMenu, RevealButton, SegmentedControl, Skeleton, useRevealed,
-} from "../../../ui";
+  ActionSheet, Button, Dot, Notice, PrivateValue, PullDownMenu, RevealButton, SegmentedControl, Skeleton, useRevealed, LoadingState } from "../../../ui";
 import { useOperations } from "../../../data/queries";
 import { ConfirmOperationDelete, OperationList, useInvestDeletes } from "../../money/invest/InvestPanels";
 import { fmtDate, fmtNum } from "../../../utils/format";
@@ -84,7 +83,7 @@ export function PortfolioV2Block() {
     >
       {pv.isError && <Notice>Could not load Portfolio v2 data.</Notice>}
       {pv.ai && !pv.ai.configured && <Notice tone="info">The AI agent has no API key yet. An admin can add it in Admin → App Settings → Portfolio v2 AI.</Notice>}
-      {loading ? <Skeleton height={220} /> : (
+      {loading ? <LoadingState label="Loading portfolio…" height={220} retrying={pv.retrying} /> : (
         <>
           <div className={s.summary} aria-label="Portfolio v2 total">
             <span className={s.totalValue}>
@@ -174,7 +173,7 @@ function OperationsPanel() {
         <span>Operations</span>
         <Button variant="tinted" size="small" icon="plus" onClick={() => openOperation({})}>New</Button>
       </div>
-      {ops.isError ? <Notice>Could not load the operations.</Notice> : ops.isPending ? <Skeleton height={120} /> : (
+      {ops.isError ? <Notice>Could not load the operations.</Notice> : ops.isPending ? <LoadingState label="Loading operations…" retrying={ops.failureCount > 0} /> : (
         <OperationList
           operations={ops.data ?? []}
           onEdit={op => openOperation({ op })}

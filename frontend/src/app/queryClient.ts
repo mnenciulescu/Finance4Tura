@@ -14,6 +14,19 @@ import { get, set, del } from "idb-keyval";
 export const PERSIST_KEY = "4tura-query-cache";
 export const PERSIST_MAX_AGE = 1000 * 60 * 60 * 24 * 7; // a week
 
+/**
+ * Retry what a busy or cold backend causes — no response, a timeout, 429 or
+ * 5xx (a throttled Lambda) — up to 3 times; never other 4xx.
+ */
+export function shouldRetry(failureCount: number, error: unknown) {
+  if (failureCount >= 3) return false;
+  const status = (error as { response?: { status?: number } })?.response?.status;
+  return status == null || status === 429 || status >= 500;
+}
+
+/** 1 s, 2 s, 4 s, with jitter so the retried calls do not arrive together. */
+export const retryDelay = (attempt: number) => Math.min(1000 * 2 ** attempt, 8000) + Math.random() * 400;
+
 export function makeQueryClient() {
   return new QueryClient({
     defaultOptions: {
@@ -22,7 +35,8 @@ export function makeQueryClient() {
         gcTime: PERSIST_MAX_AGE,
         refetchOnWindowFocus: true,
         refetchOnReconnect: true,
-        retry: 1,
+        retry: shouldRetry,
+        retryDelay,
         networkMode: "offlineFirst",
       },
       mutations: {

@@ -132,6 +132,21 @@ export function Skeleton({ height = 16, width = "100%", radius }: { height?: num
   return <span className={s.skeleton} style={{ height, width, borderRadius: radius }} aria-hidden="true" />;
 }
 
+/**
+ * Loading placeholder with a message ("Loading budget…"). `retrying` (a query
+ * whose first attempt failed and is being retried) says so instead of
+ * showing an error while the retries run.
+ */
+export function LoadingState({ label, height = 120, retrying = false }: { label: string; height?: number; retrying?: boolean }) {
+  return (
+    <div className={s.loading} style={{ minHeight: height }} role="status" aria-live="polite">
+      <span className={s.loadingSpinner} aria-hidden="true" />
+      <span className={s.loadingLabel}>{label}</span>
+      {retrying && <span className={s.loadingDetail}>The server is busy — retrying…</span>}
+    </div>
+  );
+}
+
 /** Loading placeholder for a screen: a few skeleton blocks. */
 export function ScreenSkeleton({ blocks = 3 }: { blocks?: number }) {
   return (

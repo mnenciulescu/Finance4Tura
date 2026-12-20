@@ -36,15 +36,35 @@ function pushLog(config, status, ms) {
   if (opLog.length > 50) opLog.pop();
 }
 
-client.interceptors.request.use(config => {
+// At most MAX_IN_FLIGHT calls at once. The AWS account runs only 10 Lambdas
+// concurrently (shared with Portfolio v2's workers); a cold One-Page load fired
+// ~15 calls at once, each a cold start, and the excess were throttled.
+export const MAX_IN_FLIGHT = 4;
+let inFlight = 0;
+const waiting = [];
+const acquire = () => {
+  if (inFlight < MAX_IN_FLIGHT) { inFlight++; return Promise.resolve(); }
+  return new Promise(resolve => waiting.push(resolve));
+};
+const release = (config) => {
+  if (!config?._slot) return;
+  config._slot = false;
+  const next = waiting.shift();
+  if (next) next(); else inFlight--;
+};
+
+client.interceptors.request.use(async config => {
+  await acquire();
+  config._slot = true;
   if (_authToken) config.headers.Authorization = _authToken;
   config._ts = Date.now();
   return config;
 });
 
 client.interceptors.response.use(
-  res  => { pushLog(res.config, res.status, Date.now() - res.config._ts); return res; },
+  res  => { release(res.config); pushLog(res.config, res.status, Date.now() - res.config._ts); return res; },
   err  => {
+    release(err.config);
     pushLog(err.config, err.response?.status ?? 0, Date.now() - (err.config?._ts ?? Date.now()));
     if (err.response?.status === 401 && _onUnauthorized) _onUnauthorized();
     return Promise.reject(err);

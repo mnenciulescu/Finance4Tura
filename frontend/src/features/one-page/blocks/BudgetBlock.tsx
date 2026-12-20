@@ -1,7 +1,6 @@
 import { useMemo, useState } from "react";
 import {
-  Button, EmptyState, IconButton, Notice, PrivateValue, PullDownMenu, SegmentedControl, Skeleton,
-} from "../../../ui";
+  Button, EmptyState, IconButton, Notice, PrivateValue, PullDownMenu, SegmentedControl, Skeleton, LoadingState } from "../../../ui";
 import { useExpenses, useIncomes, useToggleExpense } from "../../../data/queries";
 import { useYear } from "../../../context/YearContext";
 import { usePrivacy } from "../../../context/PrivacyContext";
@@ -91,7 +90,7 @@ export function BudgetBlock() {
     >
       {error && <Notice>Failed to load data. Use Refresh to try again.</Notice>}
       {loading ? (
-        <Skeleton height={260} />
+        <LoadingState label="Loading budget…" height={260} retrying={incomesQ.failureCount > 0 || expensesQ.failureCount > 0} />
       ) : !income ? (
         <EmptyState
           icon="wallet"

@@ -1,7 +1,6 @@
 import { lazy, Suspense, useMemo } from "react";
 import {
-  Amount, Dot, EmptyState, Notice, SegmentedTabs, ShowMore, Skeleton, useShowMore,
-} from "../../../ui";
+  Amount, Dot, EmptyState, Notice, SegmentedTabs, ShowMore, Skeleton, useShowMore, LoadingState } from "../../../ui";
 import { useBooks, useExpensesForYear, useIncomesForYear } from "../../../data/queries";
 import { useHqEntries, useHqLocations, useHqTemplates } from "../../../data/hq";
 import { useYear } from "../../../context/YearContext";
@@ -96,7 +95,7 @@ function BudgetStats({ tab }: { tab: "budget" | "prio" | "special" }) {
   };
 
   if (incomes.isError || expenses.isError) return <Notice>Failed to load data.</Notice>;
-  if (incomes.isPending || expenses.isPending) return <Skeleton height={240} />;
+  if (incomes.isPending || expenses.isPending) return <LoadingState label="Loading budget statistics…" height={240} retrying={incomes.failureCount > 0 || expenses.failureCount > 0} />;
   if (avg.months === 0) return <EmptyState icon="chartBar" title={`No data for ${selectedYear}`} message="Incomes and expenses for this year will show here." />;
 
   const caption = <p className={s.caption}>{avg.months} month{avg.months === 1 ? "" : "s"} with data{currentMonth >= 0 && <> · now {MONTH_ABBR[currentMonth]}</>} · {selectedYear}</p>;
@@ -177,7 +176,7 @@ function LibraryStats() {
   const books = useBooks();
   const { filters } = useOnePage();
   const sections = useMemo(() => sectionsOf(applyFilters(books.data ?? [], filters)), [books.data, filters]);
-  if (books.isPending) return <Skeleton height={240} />;
+  if (books.isPending) return <LoadingState label="Loading library statistics…" height={240} retrying={books.failureCount > 0} />;
   if (books.isError) return <Notice>Could not load the library.</Notice>;
   if (sections.length === 0) return <p className={s.muted}>No entries match the Library filters.</p>;
   const filtered = Object.values(filters).some(Boolean);
@@ -205,7 +204,7 @@ function HqStats() {
   const templates = useHqTemplates();
   const entries = useHqEntries();
   const [loc, setLoc] = useParam("hqchart", "");
-  if (locations.isPending || templates.isPending || entries.isPending) return <Skeleton height={240} />;
+  if (locations.isPending || templates.isPending || entries.isPending) return <LoadingState label="Loading HQ statistics…" height={240} retrying={[locations, templates, entries].some(q => q.failureCount > 0)} />;
   if (locations.isError || templates.isError || entries.isError) return <Notice>Could not load HQ data.</Notice>;
 
   const water = (templates.data ?? []).filter(isWaterTemplate);

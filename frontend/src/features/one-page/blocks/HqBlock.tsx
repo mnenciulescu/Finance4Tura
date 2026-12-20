@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Button, EmptyState, IconButton, Notice, Sheet, Skeleton } from "../../../ui";
+import { Button, EmptyState, IconButton, Notice, Sheet, Skeleton, LoadingState } from "../../../ui";
 import { useHqEntries, useHqLocations, useHqTemplates } from "../../../data/hq";
 import { byDateDesc, defaultLocation } from "../../hq/hqMath";
 import { TemplateSection } from "../../hq/TemplateSection";
@@ -41,7 +41,7 @@ export function HqBlock() {
     >
       {(locations.isError || templates.isError || entries.isError) && <Notice>Could not load HQ data.</Notice>}
       {loading ? (
-        <Skeleton height={180} />
+        <LoadingState label="Loading HQ…" height={180} retrying={[locations, templates, entries].some(q => q.failureCount > 0)} />
       ) : locs.length === 0 ? (
         <EmptyState
           icon="building"

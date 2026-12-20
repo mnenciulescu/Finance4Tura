@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from "react";
-import { ActionSheet, Button, EmptyState, Icon, IconButton, Notice, SearchField, ShowMore, Skeleton, useShowMore, useToast } from "../../../ui";
+import { ActionSheet, Button, EmptyState, Icon, IconButton, Notice, SearchField, ShowMore, Skeleton, useShowMore, useToast, LoadingState } from "../../../ui";
 import { useBooks } from "../../../data/queries";
 import { useDeleteBook, useRateBook } from "../../../data/mutations";
 import type { Book } from "../../../types";
@@ -93,7 +93,7 @@ export function LibraryBlock() {
     >
       {books.isError && <Notice>Could not load the library.</Notice>}
       {books.isPending ? (
-        <Skeleton height={200} />
+        <LoadingState label="Loading library…" height={200} retrying={books.failureCount > 0} />
       ) : filtered.length === 0 ? (
         <EmptyState
           icon="library"
