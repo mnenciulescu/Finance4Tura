@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { openOverlayCount } from "../app/overlays";
 import { Sheet, FormSheet } from "./Sheet";
 import { ActionSheet } from "./ActionSheet";
 import { Alert } from "./Alert";
@@ -13,7 +14,10 @@ import { Rating } from "./Rating";
 import { ProgressBar } from "./Display";
 import { ToastProvider, useToast } from "./Toast";
 
+// Overlay entries reach history once opens / closes settle (next tick), so
+// let that land before pressing back — as any real back press does.
 const back = () => act(async () => {
+  await new Promise(r => setTimeout(r, 10));
   window.history.back();
   await new Promise(r => setTimeout(r, 30));
 });
@@ -86,8 +90,7 @@ describe("FormSheet", () => {
     expect(screen.getByRole("button", { name: "Discard Changes" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Keep Editing" }));
     expect(screen.getByTestId("state").textContent).toBe("open");
-    // Let the history step from closing the action sheet land (jsdom merges
-    // back() calls issued before the previous traversal has been applied).
+    // Let the history step from closing the action sheet land.
     await act(async () => { await new Promise(r => setTimeout(r, 30)); });
 
     await back();
@@ -254,5 +257,30 @@ describe("Toast", () => {
     expect(screen.getByRole("status")).toHaveTextContent("New version available");
     fireEvent.click(screen.getByRole("button", { name: "Reload" }));
     expect(onAction).toHaveBeenCalled();
+  });
+});
+
+describe("overlay history under fast open / close", () => {
+  it("an overlay that remounts as it opens leaves one entry; closing it never goes past the screen", async () => {
+    window.history.replaceState({ screen: true }, "");
+    function Harness() {
+      const [open, setOpen] = useState(true);
+      const [k, setK] = useState(0);
+      // Remount right after opening, as a lazily loaded sheet does.
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- the remount is the point
+      useEffect(() => { if (k === 0) setK(1); }, [k]);
+      return <Sheet key={k} isOpen={open} onClose={() => setOpen(false)} title="Edit">
+        <button type="button" onClick={() => setOpen(false)}>Done</button>
+      </Sheet>;
+    }
+    render(<Harness />);
+    await act(async () => { await new Promise(r => setTimeout(r, 30)); });
+    expect(openOverlayCount()).toBe(1);
+    expect((window.history.state as any).__overlay).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Done" }));
+    await act(async () => { await new Promise(r => setTimeout(r, 50)); });
+    expect(openOverlayCount()).toBe(0);
+    expect((window.history.state as any).screen).toBe(true);
+    expect((window.history.state as any).__overlay).toBeUndefined();
   });
 });

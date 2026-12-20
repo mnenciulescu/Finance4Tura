@@ -152,6 +152,10 @@ section describes what is implemented.
   other tab switches replace, so back from another tab's root returns to Today
   and back at Today leaves the app. A dirty form vetoes back with "Discard
   changes?". Navigating from inside an overlay calls `consume()` and replaces (menu items that navigate set `navigates: true`, which does it for them).
+  History is reconciled once opens/closes settle (`sync()` in `overlays.ts`,
+  next tick; it waits for its own back to land), never per open/close: an
+  overlay remounting as it opened made the browser skip an entry and the next
+  close left the app.
 - **iPhone-only edge swipe** back on pushed screens (`/settings`, `/backstage`,
   `/admin`, `/hq/settings`); off on Android, whose system gesture uses the edge.
 - **Routes**: `/`, `/money[/split|/stats|/invest]`, `/library`, `/hq`,
@@ -180,6 +184,10 @@ section describes what is implemented.
 - **Amounts** accept `,` or `.` as the decimal separator (`utils/parseAmount`).
 - **Dates** use the app's calendar sheet (`DatePickerSheet`, Monday first,
   Clear, no Today shortcut); native `<input type="date">` stays banned.
+- **API calls**: at most 4 in flight (`api/client.js`; the AWS account runs only
+  10 Lambdas at once and a cold One-Page load was throttled); 429 / 5xx /
+  network errors retry 3 times with backoff (`shouldRetry` in `queryClient.ts`).
+  One-Page blocks show `LoadingState` ("Loading budget…", "retrying") meanwhile.
 - **Pull to refresh** on Today, Budget, Library, HQ and the other Money
   segments. Toasts report results; an offline capsule appears without network.
 - **Server state**: TanStack Query, persisted to IndexedDB (instant / offline
@@ -708,14 +716,14 @@ cd backend && node --test src/**/*.test.mjs
 ### Test coverage
 | Scope | Files | Tests |
 |---|---|---|
-| Frontend logic | `expandDates`, `incomeMapping`, `dateValidation`, `formValidation`, `statistics`, `YearContext`, `parseAmount`, `split`, `theme`, `navigation` | 128 incl. guards |
+| Frontend logic | `expandDates`, `incomeMapping`, `dateValidation`, `formValidation`, `statistics`, `YearContext`, `parseAmount`, `split`, `theme`, `navigation` | 130 incl. guards and request limits |
 | Frontend guards | `guards.test.ts` — colour/radius/shadow/type tokens, 16 px controls, one 430 px column, pinch zoom | (in the row above) |
-| Frontend UI library | `ui/ui.test.tsx` — sheets, discard prompt, overlay stack + system back, alerts, swipe two-step, PrivateValue, controls, toasts | 22 |
+| Frontend UI library | `ui/ui.test.tsx` — sheets, discard prompt, overlay stack + system back, remount while opening, alerts, swipe two-step, PrivateValue, controls, toasts | 23 |
 | Frontend screens | Today (10), split slots on Today + Split (29), Budget (13), forms (6), Stats (6), Invest — Portfolio v2 on the phone (7), Library (6), HQ (6), shell (7), Settings/Admin/Login (7) | 96 |
 | One-Page | `features/one-page/onePage.test.tsx` — blocks, Budget paging and periods, URL state, deep links, masked holdings, income privacy, shortcuts, theme switch, desktop dialog and hover actions | 13 |
 | Portfolio v2 | `features/portfolio-v2/portfolioV2.test.tsx` — ranges, carried-forward series, per-platform summary, imported history (archived lines end), masked block, platform expand, run dialog statuses, usage and ≈ cost, Retry, Look Up All, failed poll | 10 |
 | Cross-platform (Playwright) | back navigation, discard prompt, iOS-only edge swipe, long-press menu, hold-to-reveal, comma decimals, no overflow at 360/393/430 px × 2 themes, Invest eye + stacked run dialog at 360 px — on both profiles | 28 |
-| One-Page (Playwright) | `e2e/onepage.spec.ts` on desktop Chrome (1440) and desktop WebKit (1280): 4/3/2/1 columns, block order (no old Investments blocks) and the double-width Portfolio v2, independent column scroll, no overflow at 1024–1920 px × 2 themes, Back closes dialogs, dirty-form Escape, hover two-step delete, right-click menu, account menu navigation, holdings eye flag (mouse and Space), shortcuts, cross-links, Portfolio v2 (masking, range, expand, run progress) | 42 |
+| One-Page (Playwright) | `e2e/onepage.spec.ts` on desktop Chrome (1440) and desktop WebKit (1280): 4/3/2/1 columns, block order (no old Investments blocks) and the double-width Portfolio v2, independent column scroll, no overflow at 1024–1920 px × 2 themes, Back closes dialogs, dirty-form Escape, hover two-step delete, right-click menu, account menu navigation, holdings eye flag (mouse and Space), shortcuts, cross-links, Portfolio v2 (masking, range, expand, run progress), closing the expense dialog after a direct open never leaves the app | 44 |
 | Backend handlers | `validation` (year range), `amountValidation` | 24 |
 | Backend lib | `expandDates`, `resolveIncome` | 24 |
 | Backend Portfolio v2 | `portfolioV2.test.mjs` — per-model request options (Haiku), FX matrix, asset validation, ISIN, agent-result checks, new-data rule, same-day replacement, values, Totals, run summary, agent loop with a mocked SDK (budget, past sources, deeper pass), stale prices, imported history kept by same-day replacement, run queue, page cap and low effort, pre-check | 29 |

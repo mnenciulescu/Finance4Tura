@@ -206,3 +206,38 @@ test("account menu items open their screens (the menu's history entry does not u
   await expect(page).toHaveURL(/\/$/);
   await expect(page.locator("main[data-cols]")).toHaveCount(0);
 });
+
+test("opened directly: closing the expense dialog any way never leaves the app", async ({ page }) => {
+  await open(page);
+  const rows = block(page, "budget").locator("[data-expense]");
+  const edit = async () => { await rows.first().click(); await expect(page.getByRole("dialog").first()).toBeVisible(); };
+  const stillHere = async () => {
+    await page.waitForTimeout(300);
+    expect(new URL(page.url()).pathname).toBe("/one-page");
+    expect(await page.evaluate(() => (history.state as { __overlay?: number } | null)?.__overlay ?? null)).toBeNull();
+    await expect(page.getByRole("heading", { name: "Budget", level: 2, exact: true })).toBeVisible();
+  };
+  const flows: (() => Promise<void>)[] = [
+    async () => { await edit(); await page.getByRole("button", { name: "Cancel" }).click(); },
+    async () => { await edit(); await page.keyboard.press("Escape"); },
+    async () => { await rows.first().click(); await page.keyboard.press("Escape"); },
+    async () => { await edit(); await page.mouse.click(5, 450); },
+    async () => {
+      await edit();
+      await page.getByRole("button", { name: "Save", exact: true }).click();
+      await page.getByRole("button", { name: "Save for This Occurrence Only" }).click();
+    },
+    async () => {
+      await edit();
+      await page.getByRole("dialog").first().getByRole("textbox").first().fill("Changed");
+      await page.getByRole("button", { name: "Cancel" }).click();
+      await page.getByRole("button", { name: "Discard Changes" }).click();
+    },
+  ];
+  for (const flow of flows) { await flow(); await stillHere(); }
+  // Browser Back now leaves One-Page — nothing of ours is left in history.
+  await edit();
+  await page.goBack();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  expect(new URL(page.url()).pathname).toBe("/one-page");
+});
