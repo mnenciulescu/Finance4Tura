@@ -10,9 +10,10 @@ import { parseAmount, sanitizeAmountInput } from "../../../utils/parseAmount";
 import { fmtDate, fmtNum, todayIso } from "../../../utils/format";
 import { useOnline } from "../../../app/useOnline";
 import type { Currency, Expense, Frequency, Priority } from "../../../types";
-import { validateEntry, yearBounds, type FormErrors } from "./validation";
+import { entryLimits, seriesEdit, validateEntry, type FormErrors } from "./validation";
+import { RepeatFields } from "./RepeatFields";
 import type { ExpenseFormTarget } from "./FormsContext";
-import { CURRENCY_OPTIONS, FREQUENCY_OPTIONS } from "./options";
+import { CURRENCY_OPTIONS } from "./options";
 import s from "./Forms.module.css";
 
 interface Form {
@@ -72,7 +73,9 @@ function ExpenseForm({
   const del = useDeleteExpense();
   const online = useOnline();
   const toast = useToast();
-  const { start, end } = yearBounds();
+  const { start, end } = entryLimits();
+  // An older entry keeps its own date selectable.
+  const minDate = isEdit && initial.date && initial.date < start ? initial.date : start;
 
   const isPartOfSeries = !!expense && !!expense.seriesId && expense.seriesId !== expense.expenseId;
   const dirty = JSON.stringify(form) !== JSON.stringify(initial);
@@ -94,10 +97,10 @@ function ExpenseForm({
     ...(form.isRepeatable ? { repeatFrequency: form.repeatFrequency, seriesEndDate: form.seriesEndDate } : {}),
   });
 
-  const submit = async (mode: "create" | "single" | "series") => {
+  const submit = async (mode: "create" | "single" | "series", body: Partial<Expense> = payload()) => {
     setSubmitError(null);
     try {
-      await save.mutateAsync({ id: expense?.expenseId, mode, body: payload() });
+      await save.mutateAsync({ id: expense?.expenseId, mode, body });
       toast.show({ message: isEdit ? "Expense saved" : "Expense added", tone: "positive" });
       onClose();
     } catch (err: any) {
@@ -106,12 +109,15 @@ function ExpenseForm({
   };
 
   const onSubmit = () => {
-    const errs = validateEntry(form, "expense", isEdit);
+    const errs = validateEntry(form, "expense", isEdit ? initial : null);
     setErrors(errs);
     if (Object.keys(errs).length) return;
-    if (!isEdit) submit("create");
-    else if (isPartOfSeries) setAskScope(true);
-    else submit("single");
+    if (!isEdit) { submit("create"); return; }
+    if (!isPartOfSeries) { submit("single"); return; }
+    const { endsChanged, otherChanged } = seriesEdit(form, initial);
+    // Only Ends moved: a series-wide change, nothing to ask.
+    if (endsChanged && !otherChanged) submit("series", { seriesEndDate: form.seriesEndDate });
+    else setAskScope(true);
   };
 
   const doDelete = (series: boolean) => {
@@ -152,7 +158,7 @@ function ExpenseForm({
                 placeholder="0,00" inputMode="decimal" error={errors.amount} align="end" enterKeyHint="next"
               />
               <Picker label="Currency" value={form.currency} options={CURRENCY_OPTIONS} onChange={v => set("currency", v)} />
-              <DateField label="Date" value={form.date} onChange={v => set("date", v)} minValue={start} maxValue={end} error={errors.date} />
+              <DateField label="Date" value={form.date} onChange={v => set("date", v)} minValue={minDate} maxValue={end} error={errors.date} />
             </List>
 
             <p className={s.mapping} aria-live="polite">
@@ -178,23 +184,10 @@ function ExpenseForm({
               </FieldRow>
             </List>
 
-            {!isEdit && (
-              <List aria-label="Repeat">
-                <FieldRow label="Repeat">
-                  <Toggle
-                    label="Repeating expense"
-                    isSelected={form.isRepeatable}
-                    onChange={on => setForm(f => ({ ...f, isRepeatable: on, seriesEndDate: on && !f.seriesEndDate ? end : f.seriesEndDate }))}
-                  />
-                </FieldRow>
-                {form.isRepeatable && (
-                  <>
-                    <Picker label="Frequency" value={form.repeatFrequency} options={FREQUENCY_OPTIONS} onChange={v => set("repeatFrequency", v)} />
-                    <DateField label="Ends" value={form.seriesEndDate} onChange={v => set("seriesEndDate", v)} minValue={form.date || start} maxValue={end} error={errors.seriesEndDate} />
-                  </>
-                )}
-              </List>
-            )}
+            <RepeatFields
+              kind="expense" isEdit={isEdit} form={form} onChange={patch => setForm(f => ({ ...f, ...patch }))}
+              minDate={minDate} maxDate={end} error={errors.seriesEndDate}
+            />
 
             {isEdit && (
               <div className={s.deleteWrap}>
@@ -211,6 +204,7 @@ function ExpenseForm({
         isOpen={askScope}
         onClose={() => setAskScope(false)}
         title="This expense is part of a series"
+        message={seriesEdit(form, initial).endsChanged ? "The new end date applies to the whole series either way." : undefined}
         actions={[
           { label: "Save for This Occurrence Only", onAction: () => { setAskScope(false); submit("single"); } },
           { label: "Save for All Future Occurrences", onAction: () => { setAskScope(false); submit("series"); } },

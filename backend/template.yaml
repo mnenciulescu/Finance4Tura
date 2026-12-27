@@ -354,6 +354,7 @@ Resources:
     Properties:
       Handler: src/handlers/incomes.handler
       CodeUri: .
+      Timeout: 29   # series of up to ~550 occurrences, and re-mapping expenses
       Policies:
         - DynamoDBCrudPolicy:
             TableName: !Ref IncomesTable
@@ -405,6 +406,7 @@ Resources:
     Properties:
       Handler: src/handlers/expenses.handler
       CodeUri: .
+      Timeout: 29   # series of up to ~550 occurrences, and re-mapping expenses
       Policies:
         - DynamoDBCrudPolicy:
             TableName: !Ref IncomesTable

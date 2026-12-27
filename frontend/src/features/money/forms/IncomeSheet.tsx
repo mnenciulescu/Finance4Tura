@@ -8,8 +8,9 @@ import { parseAmount, sanitizeAmountInput } from "../../../utils/parseAmount";
 import { todayIso } from "../../../utils/format";
 import { useOnline } from "../../../app/useOnline";
 import type { Currency, Frequency, Income } from "../../../types";
-import { validateEntry, yearBounds, type FormErrors } from "./validation";
-import { CURRENCY_OPTIONS, FREQUENCY_OPTIONS, isIncomeSeriesMember } from "./options";
+import { entryLimits, seriesEdit, validateEntry, type FormErrors } from "./validation";
+import { RepeatFields } from "./RepeatFields";
+import { CURRENCY_OPTIONS, isIncomeSeriesMember } from "./options";
 import type { IncomeFormTarget } from "./FormsContext";
 import s from "./Forms.module.css";
 
@@ -58,27 +59,27 @@ function IncomeForm({
   const del = useDeleteIncome();
   const online = useOnline();
   const toast = useToast();
-  const { start, end } = yearBounds();
+  const { start, end } = entryLimits();
+  // An older entry keeps its own date selectable.
+  const minDate = isEdit && initial.date && initial.date < start ? initial.date : start;
 
   const isPartOfSeries = !!income && isIncomeSeriesMember(income);
   const dirty = JSON.stringify(form) !== JSON.stringify(initial);
   const set = <K extends keyof Form>(k: K, v: Form[K]) => setForm(f => ({ ...f, [k]: v }));
 
-  const submit = async (mode: "create" | "single" | "series") => {
+  const payload = (): Partial<Income> => ({
+    summary: form.summary.trim(),
+    date: form.date,
+    amount: parseAmount(form.amount),
+    currency: form.currency,
+    isRepeatable: form.isRepeatable,
+    ...(form.isRepeatable ? { repeatFrequency: form.repeatFrequency, seriesEndDate: form.seriesEndDate } : {}),
+  });
+
+  const submit = async (mode: "create" | "single" | "series", body: Partial<Income> = payload()) => {
     setSubmitError(null);
     try {
-      await save.mutateAsync({
-        id: income?.incomeId,
-        mode,
-        body: {
-          summary: form.summary.trim(),
-          date: form.date,
-          amount: parseAmount(form.amount),
-          currency: form.currency,
-          isRepeatable: form.isRepeatable,
-          ...(form.isRepeatable ? { repeatFrequency: form.repeatFrequency, seriesEndDate: form.seriesEndDate } : {}),
-        },
-      });
+      await save.mutateAsync({ id: income?.incomeId, mode, body });
       toast.show({ message: isEdit ? "Income saved" : "Income added", tone: "positive" });
       onClose();
     } catch (err: any) {
@@ -87,12 +88,15 @@ function IncomeForm({
   };
 
   const onSubmit = () => {
-    const errs = validateEntry(form, "income", isEdit);
+    const errs = validateEntry(form, "income", isEdit ? initial : null);
     setErrors(errs);
     if (Object.keys(errs).length) return;
-    if (!isEdit) submit("create");
-    else if (isPartOfSeries) setAskScope(true);
-    else submit("single");
+    if (!isEdit) { submit("create"); return; }
+    if (!isPartOfSeries) { submit("single"); return; }
+    const { endsChanged, otherChanged } = seriesEdit(form, initial);
+    // Only Ends moved: a series-wide change, nothing to ask.
+    if (endsChanged && !otherChanged) submit("series", { seriesEndDate: form.seriesEndDate });
+    else setAskScope(true);
   };
 
   const doDelete = (series: boolean) => {
@@ -127,26 +131,13 @@ function IncomeForm({
               <TextField label="Summary" value={form.summary} onChange={v => set("summary", v)} placeholder="e.g. Monthly salary" error={errors.summary} autoCapitalize="sentences" />
               <TextField label="Amount" value={form.amount} onChange={v => set("amount", sanitizeAmountInput(v))} placeholder="0,00" inputMode="decimal" error={errors.amount} align="end" />
               <Picker label="Currency" value={form.currency} options={CURRENCY_OPTIONS} onChange={v => set("currency", v)} />
-              <DateField label="Date" value={form.date} onChange={v => set("date", v)} minValue={start} maxValue={end} error={errors.date} />
+              <DateField label="Date" value={form.date} onChange={v => set("date", v)} minValue={minDate} maxValue={end} error={errors.date} />
             </List>
 
-            {!isEdit && (
-              <List aria-label="Repeat">
-                <FieldRow label="Repeat">
-                  <Toggle
-                    label="Repeating income"
-                    isSelected={form.isRepeatable}
-                    onChange={on => setForm(f => ({ ...f, isRepeatable: on, seriesEndDate: on && !f.seriesEndDate ? end : f.seriesEndDate }))}
-                  />
-                </FieldRow>
-                {form.isRepeatable && (
-                  <>
-                    <Picker label="Frequency" value={form.repeatFrequency} options={FREQUENCY_OPTIONS} onChange={v => set("repeatFrequency", v)} />
-                    <DateField label="Ends" value={form.seriesEndDate} onChange={v => set("seriesEndDate", v)} minValue={form.date || start} maxValue={end} error={errors.seriesEndDate} />
-                  </>
-                )}
-              </List>
-            )}
+            <RepeatFields
+              kind="income" isEdit={isEdit} form={form} onChange={patch => setForm(f => ({ ...f, ...patch }))}
+              minDate={minDate} maxDate={end} error={errors.seriesEndDate}
+            />
 
             {isEdit && (
               <div className={s.deleteWrap}>
@@ -163,6 +154,7 @@ function IncomeForm({
         isOpen={askScope}
         onClose={() => setAskScope(false)}
         title="This income is part of a series"
+        message={seriesEdit(form, initial).endsChanged ? "The new end date applies to the whole series either way." : undefined}
         actions={[
           { label: "Save for This Occurrence Only", onAction: () => { setAskScope(false); submit("single"); } },
           { label: "Save for All Future Occurrences", onAction: () => { setAskScope(false); submit("series"); } },

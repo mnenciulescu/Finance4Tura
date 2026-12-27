@@ -24,3 +24,6 @@
 .deleteWrap {
   padding: 0 var(--screen-margin);
 }
+.readonly {
+  color: var(--label-secondary);
+}

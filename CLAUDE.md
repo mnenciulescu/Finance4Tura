@@ -251,11 +251,25 @@ Route `/money` — `features/money/budget/Budget.tsx`.
   optimistically (`data/mutations.ts` → `useDeleteIncome`).
 
 **Expense / income sheets** (`features/money/forms/`): Summary, Amount
-(decimal), Currency, Date (current year only), live "Maps to …" preview via
+(decimal), Currency, Date, live "Maps to …" preview via
 `/expenses/resolve-income` (expenses); Priority, Status, Special (expenses);
-Repeat → Frequency, Ends (create only). Editing a series member asks *Save for
+Repeat → Frequency, Ends (create; default 31 Dec of the date's year). Editing a series member asks *Save for
 This Occurrence Only / All Future Occurrences* (`PUT /{id}` vs `/{id}/series`).
 Delete at the bottom of the edit sheet.
+
+- **Date limits** (`features/money/forms/validation.ts`, mirrored by
+  `backend/src/lib/entryDates.mjs`): a date from 1 January of the current year
+  to **18 months after today** (Romanian time on the server); a series' Ends at
+  most 18 months ahead and on or after the date. On an edit an unchanged date
+  is not re-checked, so older entries stay editable.
+- **Ends on edit**: a repeating entry's edit sheet shows its frequency and
+  **Ends** (the last occurrence). Moving only Ends saves for the whole series
+  without asking (`PUT /{id}/series` with `{ seriesEndDate }`); with other
+  changes the scope question follows and the new end still applies to the
+  whole series. Earlier → later occurrences are deleted; later → the missing
+  dates are generated from the series' first regular occurrence and copy the
+  latest regular one (expenses as Pending, mapped). Moving an income series'
+  end re-maps the user's expenses (`lib/entrySeries.mjs`).
 
 ### Money → Split
 
@@ -611,7 +625,7 @@ Totals also `originalAmount`, `originalCurrency`, `legacySnapshotId`.
 
 ### Key Business Logic
 
-**Repeating events**: Expanded into individual DynamoDB records at creation time. All occurrences share a `seriesId`.
+**Repeating events**: Expanded into individual DynamoDB records at creation time. All occurrences share a `seriesId`. Moving a series' end later adds records, earlier deletes them (see *Ends on edit*).
 
 **Income auto-mapping**: `resolveIncome(expenseDate, userId)` in `expenses.mjs` scans Incomes where `date <= expenseDate` and returns the one with the latest date. Applied per-occurrence for repeating expenses, and re-run when an expense's date changes.
 
@@ -633,14 +647,14 @@ POST   /incomes
 GET    /incomes                             # supports ?from=&to=
 GET    /incomes/{incomeId}
 PUT    /incomes/{incomeId}                  # single occurrence (sets isException=true if series)
-PUT    /incomes/{incomeId}/series           # all future occurrences
+PUT    /incomes/{incomeId}/series           # all future occurrences; seriesEndDate moves the series end (re-maps expenses)
 DELETE /incomes/{incomeId}                  # supports ?deleteSeries=true
 
 POST   /expenses
 GET    /expenses                            # supports ?from=&to=
 GET    /expenses/{expenseId}
 PUT    /expenses/{expenseId}
-PUT    /expenses/{expenseId}/series
+PUT    /expenses/{expenseId}/series         # all future occurrences; seriesEndDate moves the series end
 DELETE /expenses/{expenseId}                # supports ?deleteSeries=true
 GET    /expenses/resolve-income?date=       # preview income mapping for a date
 
@@ -716,16 +730,16 @@ cd backend && node --test src/**/*.test.mjs
 ### Test coverage
 | Scope | Files | Tests |
 |---|---|---|
-| Frontend logic | `expandDates`, `incomeMapping`, `dateValidation`, `formValidation`, `statistics`, `YearContext`, `parseAmount`, `split`, `theme`, `navigation` | 130 incl. guards and request limits |
+| Frontend logic | `expandDates`, `incomeMapping`, `entryValidation` (date limits, Ends, required fields), `statistics`, `YearContext`, `parseAmount`, `split`, `theme`, `navigation` | 104 incl. guards and request limits |
 | Frontend guards | `guards.test.ts` — colour/radius/shadow/type tokens, 16 px controls, one 430 px column, pinch zoom | (in the row above) |
 | Frontend UI library | `ui/ui.test.tsx` — sheets, discard prompt, overlay stack + system back, remount while opening, alerts, swipe two-step, PrivateValue, controls, toasts | 23 |
-| Frontend screens | Today (10), split slots on Today + Split (29), Budget (13), forms (6), Stats (6), Invest — Portfolio v2 on the phone (7), Library (6), HQ (6), shell (7), Settings/Admin/Login (7) | 96 |
+| Frontend screens | Today (10), split slots on Today + Split (29), Budget (13), forms (8), Stats (6), Invest — Portfolio v2 on the phone (7), Library (6), HQ (6), shell (7), Settings/Admin/Login (7) | 98 |
 | One-Page | `features/one-page/onePage.test.tsx` — blocks, Budget paging and periods, URL state, deep links, masked holdings, income privacy, shortcuts, theme switch, desktop dialog and hover actions | 13 |
 | Portfolio v2 | `features/portfolio-v2/portfolioV2.test.tsx` — ranges, carried-forward series, per-platform summary, imported history (archived lines end), masked block, platform expand, run dialog statuses, usage and ≈ cost, Retry, Look Up All, failed poll | 10 |
 | Cross-platform (Playwright) | back navigation, discard prompt, iOS-only edge swipe, long-press menu, hold-to-reveal, comma decimals, no overflow at 360/393/430 px × 2 themes, Invest eye + stacked run dialog at 360 px — on both profiles | 28 |
 | One-Page (Playwright) | `e2e/onepage.spec.ts` on desktop Chrome (1440) and desktop WebKit (1280): 4/3/2/1 columns, block order (no old Investments blocks) and the double-width Portfolio v2, independent column scroll, no overflow at 1024–1920 px × 2 themes, Back closes dialogs, dirty-form Escape, hover two-step delete, right-click menu, account menu navigation, holdings eye flag (mouse and Space), shortcuts, cross-links, Portfolio v2 (masking, range, expand, run progress), closing the expense dialog after a direct open never leaves the app | 44 |
-| Backend handlers | `validation` (year range), `amountValidation` | 24 |
-| Backend lib | `expandDates`, `resolveIncome` | 24 |
+| Backend handlers | `validation` (date limits: 18 months ahead, Romanian today, edits), `amountValidation` | 24 |
+| Backend lib | `expandDates`, `resolveIncome`, `entryDates` (series-end plan, applying it to expenses and incomes with a fake DynamoDB) | 32 |
 | Backend Portfolio v2 | `portfolioV2.test.mjs` — per-model request options (Haiku), FX matrix, asset validation, ISIN, agent-result checks, new-data rule, same-day replacement, values, Totals, run summary, agent loop with a mocked SDK (budget, past sources, deeper pass), stale prices, imported history kept by same-day replacement, run queue, page cap and low effort, pre-check | 29 |
 
 Vitest page tests render with Testing Library inside `test/utils.tsx`

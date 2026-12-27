@@ -8,6 +8,8 @@ import {
 } from "@aws-sdk/lib-dynamodb";
 import { docClient } from "../lib/dynamo.mjs";
 import { expandDates } from "../lib/expandDates.mjs";
+import { checkEntryDates } from "../lib/entryDates.mjs";
+import { applyIncomeSeriesEnd, batchWrite, scanAll } from "../lib/entrySeries.mjs";
 
 const TABLE      = "Incomes";
 const BATCH_SIZE = 25; // DynamoDB BatchWrite limit
@@ -46,15 +48,8 @@ async function createIncome(body, userId) {
     return err(400, "amount must be greater than 0");
   }
 
-  const currentYear = new Date().getFullYear();
-  const yearStart = `${currentYear}-01-01`;
-  const yearEnd   = `${currentYear}-12-31`;
-  if (date < yearStart || date > yearEnd) {
-    return err(400, `Date must be within the current year (${currentYear})`);
-  }
-  if (seriesEndDate && (seriesEndDate < yearStart || seriesEndDate > yearEnd)) {
-    return err(400, `Series end date must be within the current year (${currentYear})`);
-  }
+  const dateError = checkEntryDates({ date, seriesEndDate: isRepeatable ? seriesEndDate : undefined });
+  if (dateError) return err(400, dateError);
 
   if (!isRepeatable) {
     const incomeId = randomUUID();
@@ -85,11 +80,7 @@ async function createIncome(body, userId) {
     dayOfWeek: dayOfWeek(d),
   }));
 
-  for (let i = 0; i < items.length; i += BATCH_SIZE) {
-    const chunk = items.slice(i, i + BATCH_SIZE).map((Item) => ({ PutRequest: { Item } }));
-    await docClient.send(new BatchWriteCommand({ RequestItems: { [TABLE]: chunk } }));
-  }
-
+  await batchWrite(TABLE, { put: items });
   return ok({ seriesId, count: items.length }, 201);
 }
 
@@ -130,11 +121,17 @@ async function updateIncome(incomeId, body, userId) {
   const { Item: existing } = await docClient.send(new GetCommand({ TableName: TABLE, Key: { incomeId } }));
   if (!existing || existing.userId !== userId) return err(404, "Income not found");
 
+  // The series' end (last occurrence) is a series-wide change, applied below.
+  const { seriesEndDate, repeatFrequency: _f, isRepeatable: _r, seriesId: _s, ...fields } = body;
+  const endChange = existing.isRepeatable && seriesEndDate && seriesEndDate !== existing.seriesEndDate ? seriesEndDate : null;
+  const dateError = checkEntryDates({ date: body.date, seriesEndDate: endChange ?? undefined }, existing);
+  if (dateError) return err(400, dateError);
+
   const isPartOfSeries = existing.seriesId !== existing.incomeId;
   const mergedDate = body.date ?? existing.date;
   const updated = {
     ...existing,
-    ...body,
+    ...fields,
     incomeId,
     userId,
     dayOfWeek: dayOfWeek(mergedDate),
@@ -142,6 +139,10 @@ async function updateIncome(incomeId, body, userId) {
   };
 
   await docClient.send(new PutCommand({ TableName: TABLE, Item: updated }));
+  if (endChange) {
+    const series = await applyIncomeSeriesEnd(existing.seriesId, userId, endChange, dayOfWeek);
+    return ok({ ...updated, seriesEndDate: endChange, series });
+  }
   return ok(updated);
 }
 
@@ -151,14 +152,13 @@ async function updateIncomeSeries(incomeId, body, userId) {
   if (!existing || existing.userId !== userId) return err(404, "Income not found");
 
   const { seriesId, date } = existing;
-  const { summary, amount, currency } = body;
+  const { summary, amount, currency, seriesEndDate } = body;
+  const endChange = existing.isRepeatable && seriesEndDate && seriesEndDate !== existing.seriesEndDate ? seriesEndDate : null;
+  const dateError = checkEntryDates({ seriesEndDate: endChange ?? undefined }, existing);
+  if (dateError) return err(400, dateError);
 
-  const { Items = [] } = await docClient.send(new ScanCommand({
-    TableName: TABLE,
-    FilterExpression: "seriesId = :sid AND #date >= :date AND userId = :uid",
-    ExpressionAttributeNames: { "#date": "date" },
-    ExpressionAttributeValues: { ":sid": seriesId, ":date": date, ":uid": userId },
-  }));
+  const Items = await scanAll(TABLE, "seriesId = :sid AND #date >= :date AND userId = :uid",
+    { ":sid": seriesId, ":date": date, ":uid": userId }, { "#date": "date" });
 
   const updates = Items.map((item) => ({
     ...item,
@@ -168,12 +168,10 @@ async function updateIncomeSeries(incomeId, body, userId) {
     dayOfWeek: dayOfWeek(item.date),
   }));
 
-  for (let i = 0; i < updates.length; i += BATCH_SIZE) {
-    const chunk = updates.slice(i, i + BATCH_SIZE).map((Item) => ({ PutRequest: { Item } }));
-    await docClient.send(new BatchWriteCommand({ RequestItems: { [TABLE]: chunk } }));
-  }
+  await batchWrite(TABLE, { put: updates });
 
-  return ok({ updated: updates.length });
+  const series = endChange ? await applyIncomeSeriesEnd(seriesId, userId, endChange, dayOfWeek) : undefined;
+  return ok({ updated: updates.length, ...(series ? { series } : {}) });
 }
 
 // ─── DELETE /incomes/{incomeId} ───────────────────────────────────────────────

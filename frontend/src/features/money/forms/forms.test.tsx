@@ -6,7 +6,7 @@ import { useForms } from "./FormsContext";
 vi.setSystemTime(new Date("2026-09-15T10:00:00Z"));
 afterAll(() => vi.useRealTimers());
 
-const EXPENSE = { expenseId: "e5", seriesId: "rent", summary: "Rent", date: "2026-09-11", amount: 4000, currency: "RON", priority: "High", status: "Pending", isRepeatable: true, mappedIncomeId: "i9", mappedIncomeSummary: "Salary", mappedIncomeDate: "2026-09-10" };
+const EXPENSE = { expenseId: "e5", seriesId: "rent", summary: "Rent", date: "2026-09-11", amount: 4000, currency: "RON", priority: "High", status: "Pending", isRepeatable: true, repeatFrequency: "monthly", seriesEndDate: "2026-12-31", mappedIncomeId: "i9", mappedIncomeSummary: "Salary", mappedIncomeDate: "2026-09-10" };
 const api = {
   createExpense: vi.fn(() => Promise.resolve({})),
   updateExpense: vi.fn(() => Promise.resolve({})),
@@ -64,16 +64,46 @@ describe("Expense sheet", () => {
     await waitFor(() => expect(api.createExpense).toHaveBeenCalledWith(expect.objectContaining({ summary: "Coffee", amount: 12.5, date: "2026-09-15", priority: "Medium", status: "Pending" })));
   });
 
-  it("offers Repeat only when creating, and requires an end date within the year", async () => {
+  it("offers Repeat when creating, ending by default on 31 December", async () => {
     const d = await open("expense");
     fireEvent.click(within(d).getByRole("switch", { name: "Repeating expense" }));
     expect(within(d).getByRole("button", { name: "Ends: 31 Dec 2026" })).toBeInTheDocument();
   });
 
-  it("asks this occurrence or all future ones when editing a series member", async () => {
+  it("an end date up to 18 months ahead is accepted, one beyond is rejected", async () => {
+    const d = await open("expense");
+    type(d, "Summary", "Gym");
+    type(d, "Amount", "100");
+    fireEvent.click(within(d).getByRole("switch", { name: "Repeating expense" }));
+    // Today is pinned to 15 Sep 2026: the limit is 15 Mar 2028.
+    const { validateEntry } = await import("./validation");
+    const base = { summary: "Gym", amount: "100", date: "2026-09-15", isRepeatable: true };
+    expect(validateEntry({ ...base, seriesEndDate: "2028-03-15" }, "expense")).toEqual({});
+    expect(validateEntry({ ...base, seriesEndDate: "2028-03-16" }, "expense").seriesEndDate).toBe("Series end date must be on or before 15.03.2028.");
+    expect(validateEntry({ ...base, date: "2027-11-02", isRepeatable: false, seriesEndDate: "" }, "expense")).toEqual({});
+  });
+
+  it("editing a series member shows Ends; moving only Ends saves for the whole series without asking", async () => {
     const d = await open("expense", "e5");
     await within(d).findByDisplayValue("Rent");
     expect(within(d).queryByRole("switch", { name: "Repeating expense" })).toBeNull();
+    expect(within(d).getByText("Monthly")).toBeInTheDocument();
+    fireEvent.click(within(d).getByRole("button", { name: "Ends: 31 Dec 2026" }));
+    // The calendar opens on December 2026; step to January 2027 and pick the 31st.
+    const grid = await screen.findByRole("grid");
+    expect(grid).toHaveAccessibleName(/December 2026/);
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    const jan = await screen.findByRole("grid", { name: /January 2027/ });
+    // Leading days of December show too; January 31 is the last "31".
+    fireEvent.click(within(jan).getAllByText("31").at(-1)!);
+    fireEvent.click(within(d).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(api.updateExpenseSeries).toHaveBeenCalledWith("e5", { seriesEndDate: "2027-01-31" }));
+    expect(screen.queryByRole("button", { name: "Save for All Future Occurrences" })).toBeNull();
+  });
+
+  it("asks this occurrence or all future ones when editing a series member", async () => {
+    const d = await open("expense", "e5");
+    await within(d).findByDisplayValue("Rent");
     type(d, "Amount", "4100");
     fireEvent.click(within(d).getByRole("button", { name: "Save" }));
     fireEvent.click(await screen.findByRole("button", { name: "Save for All Future Occurrences" }));
