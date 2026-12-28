@@ -2,10 +2,12 @@ import { DynamoDBClient, ScanCommand } from "@aws-sdk/client-dynamodb";
 import { SSMClient, GetParameterCommand } from "@aws-sdk/client-ssm";
 import { unmarshall } from "@aws-sdk/util-dynamodb";
 
-const dynamo = new DynamoDBClient({});
-const ssm    = new SSMClient({ region: "eu-central-1" });
+// Exported so tests can stub `.send`.
+export const dynamo = new DynamoDBClient({});
+export const ssm    = new SSMClient({ region: "eu-central-1" });
 
-const TABLES = [
+/** Every DynamoDB table of this stack (template.yaml); a test keeps the two in sync. */
+export const TABLES = [
   "Incomes", "Expenses", "InvestmentOperations",
   "SplitPayments", "AppSettings", "FxRates", "Books_and_Dev",
   "HQ_Locations", "HQ_Templates", "HQ_Entries",
@@ -36,7 +38,7 @@ const fail = (code, message) => ({
   body: JSON.stringify({ message }),
 });
 
-function isCallerAdmin(event) {
+export function isCallerAdmin(event) {
   const sub = event.requestContext?.authorizer?.claims?.sub;
   if (!sub) return false; // no authenticated caller
   const raw = event.requestContext?.authorizer?.claims?.["cognito:groups"];
@@ -81,7 +83,7 @@ async function scanAll(tableName) {
 
 // ── CSV ───────────────────────────────────────────────────────────────────────
 
-function toCsv(items) {
+export function toCsv(items) {
   if (items.length === 0) return "";
   const allKeys = new Set();
   for (const item of items) Object.keys(item).forEach(k => allKeys.add(k));
@@ -89,7 +91,7 @@ function toCsv(items) {
   const cell = (v) => {
     if (v === null || v === undefined) return "";
     const s = typeof v === "object" ? JSON.stringify(v) : String(v);
-    return (s.includes(",") || s.includes('"') || s.includes("\n"))
+    return /[",\r\n]/.test(s)
       ? '"' + s.replace(/"/g, '""') + '"'
       : s;
   };
@@ -116,7 +118,14 @@ async function getAccessToken(creds) {
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
     body:    `grant_type=refresh_token&client_id=${encodeURIComponent(creds.client_id)}&client_secret=${encodeURIComponent(creds.client_secret)}&refresh_token=${encodeURIComponent(creds.refresh_token)}`,
   });
-  if (!resp.ok) throw new Error(`Token refresh failed: ${await resp.text()}`);
+  if (!resp.ok) {
+    const txt = await resp.text();
+    _oauth2 = null; // re-read SSM next time, so a renewed token is picked up at once
+    if (txt.includes("invalid_grant")) {
+      throw new Error("Google Drive access has expired or was revoked. Renew the refresh token in SSM /finance4tura/gdrive-oauth2 (Documentation/Backup_Requirements.md).");
+    }
+    throw new Error(`Token refresh failed: ${txt}`);
+  }
   return (await resp.json()).access_token;
 }
 
@@ -214,6 +223,7 @@ async function prepare() {
 async function runTable(body) {
   const { tableName, folderId } = body || {};
   if (!tableName || !folderId) return fail(400, "Missing tableName or folderId");
+  if (!TABLES.includes(tableName)) return fail(400, `Unknown table: ${tableName}`);
   const creds = await getOAuth2Creds();
   const token = await getAccessToken(creds);
   let rows = 0;
@@ -238,9 +248,9 @@ export const handler = async (event) => {
     const path   = event.path || "";
     const body   = event.body ? JSON.parse(event.body) : {};
 
-    if (method === "GET"  && path.endsWith("/preview"))   return preview();
-    if (method === "POST" && path.endsWith("/prepare"))   return prepare();
-    if (method === "POST" && path.endsWith("/run-table")) return runTable(body);
+    if (method === "GET"  && path.endsWith("/preview"))   return await preview();
+    if (method === "POST" && path.endsWith("/prepare"))   return await prepare();
+    if (method === "POST" && path.endsWith("/run-table")) return await runTable(body);
     return fail(404, "Not found");
   } catch (e) {
     console.error("[adminBackup] unhandled error:", e);

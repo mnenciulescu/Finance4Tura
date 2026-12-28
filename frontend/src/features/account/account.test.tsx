@@ -18,6 +18,15 @@ vi.mock("../../api/portfolioV2", async orig => ({
   getPv2AiConfig: () => Promise.resolve({ configured: true, keyUpdatedAt: "2026-11-16T15:07:18Z", model: "claude-opus-5-5", maxSearches: 15, enabled: true }),
   updatePv2AiConfig: (body: object) => updateAi(body),
 }));
+const BACKUP_TABLES = ["Incomes", "Expenses", "PortfolioV2_Runs"];
+const backupRunTable = vi.fn((table: string, _folderId: string) => Promise.resolve(
+  table === "PortfolioV2_Runs" ? { table, rows: 0, ok: false, error: "Drive unavailable" } : { table, rows: 7, ok: true },
+));
+vi.mock("../../api/adminBackup", () => ({
+  backupPreview: () => Promise.resolve({ folderName: "2026-12-28", tables: BACKUP_TABLES.map(name => ({ name, count: 7 })) }),
+  backupPrepare: () => Promise.resolve({ folderId: "f1", folderName: "2026-12-28", folderUrl: "https://drive.google.com/drive/folders/f1" }),
+  backupRunTable: (t: string, f: string) => backupRunTable(t, f),
+}));
 vi.mock("../../api/appSettings", async orig => ({ ...(await orig<object>()), getAppSettings: () => Promise.resolve({ googleLoginEnabled: false, createAccountEnabled: true }) }));
 
 const { default: Settings } = await import("./settings/Settings");
@@ -74,6 +83,20 @@ describe("Admin", () => {
     fireEvent.click(within(picker).getByRole("radio", { name: "Haiku 5.5" }));
     await waitFor(() => expect(updateAi).toHaveBeenCalledWith({ model: "claude-haiku-5-5" }));
     await waitFor(() => expect(within(picker).getByRole("radio", { name: "Haiku 5.5" })).toHaveAttribute("aria-checked", "true"));
+  });
+
+  it("backs up every table from the preview, one at a time, and reports failures per table", async () => {
+    renderApp(<Admin />, { route: "/admin" });
+    fireEvent.click(await screen.findByRole("button", { name: "Back Up All Tables" }));
+    const sheet = await screen.findByRole("dialog", { name: "Back Up All Tables" });
+    for (const t of BACKUP_TABLES) expect(await within(sheet).findByText(t)).toBeInTheDocument();
+    expect(within(sheet).getByText("2026-12-28")).toBeInTheDocument();
+    fireEvent.click(within(sheet).getByRole("button", { name: "Back Up Now" }));
+    expect(await screen.findByRole("dialog", { name: "Backup completed with errors" })).toBeInTheDocument();
+    expect(backupRunTable.mock.calls).toEqual(BACKUP_TABLES.map(t => [t, "f1"]));
+    expect(screen.getAllByLabelText("ok")).toHaveLength(2);
+    expect(screen.getAllByLabelText("error")).toHaveLength(1);
+    expect(screen.getByRole("link", { name: "Open in Drive" })).toHaveAttribute("href", "https://drive.google.com/drive/folders/f1");
   });
 
   it("does not let the admin change their own role", async () => {

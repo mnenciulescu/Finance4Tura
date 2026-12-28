@@ -67,7 +67,7 @@ When every table is done, the modal shows each table's status and row count, a l
 
 ## Tables Backed Up
 
-All 11 tables in the `finance4tura-backend` stack (the `TABLES` list in `adminBackup.mjs`):
+All 13 tables in the `finance4tura-backend` stack (the `TABLES` list in `adminBackup.mjs`):
 
 | Table | Primary Key |
 |---|---|
@@ -81,8 +81,13 @@ All 11 tables in the `finance4tura-backend` stack (the `TABLES` list in `adminBa
 | `HQ_Locations` | `hqId` |
 | `HQ_Templates` | `templateId` |
 | `HQ_Entries` | `entryId` |
+| `PortfolioV2_Assets` | `assetId` |
+| `PortfolioV2_Snapshots` | `snapshotId` |
+| `PortfolioV2_Runs` | `runId` |
 
-Adding a table to the stack means adding it to `TABLES` **and** to the function's `dynamodb:Scan` policy in `template.yaml`.
+Adding a table to the stack means adding it to `TABLES` **and** to the function's `dynamodb:Scan` policy in `template.yaml`; `adminBackup.test.mjs` fails until both match the stack's tables.
+
+If Google rejects the refresh token (`invalid_grant` — revoked, or expired: tokens of an OAuth app in *Testing* status last 7 days), the backup stops with "Google Drive access has expired or was revoked". Put a new refresh token in `/finance4tura/gdrive-oauth2`; the Lambda re-reads SSM after a failure.
 
 ---
 
@@ -148,7 +153,7 @@ On failure it still returns 200, with `"ok": false` and an `"error"` message.
 - SAM function: `AdminBackupFunction`
   - Runtime `nodejs22.x` (global), timeout **300 s**, memory **512 MB**
   - Environment: `GDRIVE_BACKUP_FOLDER_ID`
-  - IAM: `dynamodb:Scan` on the 11 tables; `ssm:GetParameter` on `/finance4tura/gdrive-oauth2`
+  - IAM: `dynamodb:Scan` on the 13 tables (a test checks the list against `template.yaml`); `ssm:GetParameter` on `/finance4tura/gdrive-oauth2`
 
 ## Frontend
 
