@@ -53,4 +53,19 @@ describe("applying a theme", () => {
     expect(localStorage.getItem("uiTheme")).toBe("dark");
     expect(document.documentElement.dataset.theme).toBe("dark");
   });
+
+  it("applies the theme before re-rendering, so charts read the new colours (switching back and forth)", () => {
+    const seen: string[] = [];
+    function Chart() {
+      const { theme, setSetting } = useTheme();
+      // What useResolvedColors reads while rendering: the attribute on <html>.
+      seen.push(`${theme}:${document.documentElement.dataset.theme}`);
+      return <button onClick={() => setSetting(theme === "dark" ? "light" : "dark")}>switch</button>;
+    }
+    render(<ThemeProvider><Chart /></ThemeProvider>);
+    for (let i = 0; i < 4; i++) fireEvent.click(screen.getByRole("button"));
+    const afterSwitch = seen.slice(1);
+    expect(afterSwitch.length).toBeGreaterThanOrEqual(4);
+    for (const s of afterSwitch) expect(s.split(":")[0]).toBe(s.split(":")[1]);
+  });
 });

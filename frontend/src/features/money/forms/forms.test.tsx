@@ -49,7 +49,7 @@ describe("Expense sheet", () => {
     fireEvent.click(within(d).getByRole("button", { name: "Add" }));
     expect(within(d).getByText("Amount must be greater than 0.")).toBeInTheDocument();
     expect(api.createExpense).not.toHaveBeenCalled();
-  });
+  }, 15_000); // first test of the file: pays for loading the lazy form sheets (over 5 s under a full run)
 
   it("previews the income the expense maps to", async () => {
     const d = await open("expense");

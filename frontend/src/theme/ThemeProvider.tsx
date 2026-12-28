@@ -23,7 +23,13 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     migrateLegacyTheme();
     return readThemeSetting();
   });
-  const [theme, setTheme] = useState<ThemeId>(() => resolveTheme(setting));
+  const [theme, setThemeState] = useState<ThemeId>(() => resolveTheme(setting));
+
+  // Apply the theme to <html> before the re-render, not in an effect after it:
+  // charts resolve their colours from the CSS variables while rendering
+  // (useResolvedColors), and read the previous theme's colours otherwise
+  // (white Portfolio line on Light, dark on Dark after switching twice).
+  const setTheme = useCallback((t: ThemeId) => { applyTheme(t); setThemeState(t); }, []);
 
   // Automatic follows the device live, without a reload.
   useEffect(() => {
@@ -32,7 +38,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     const onChange = () => setTheme(mq.matches ? "dark" : "light");
     mq.addEventListener?.("change", onChange);
     return () => mq.removeEventListener?.("change", onChange);
-  }, [setting]);
+  }, [setting, setTheme]);
 
   useEffect(() => { applyTheme(theme); }, [theme]);
 
@@ -40,7 +46,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     writeThemeSetting(s);
     setSettingState(s);
     setTheme(resolveTheme(s));
-  }, []);
+  }, [setTheme]);
 
   const value = useMemo(() => ({ setting, theme, setSetting }), [setting, theme, setSetting]);
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
