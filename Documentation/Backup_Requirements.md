@@ -87,7 +87,7 @@ All 13 tables in the `finance4tura-backend` stack (the `TABLES` list in `adminBa
 
 Adding a table to the stack means adding it to `TABLES` **and** to the function's `dynamodb:Scan` policy in `template.yaml`; `adminBackup.test.mjs` fails until both match the stack's tables.
 
-If Google rejects the refresh token (`invalid_grant` — revoked, or expired: tokens of an OAuth app in *Testing* status last 7 days), the backup stops with "Google Drive access has expired or was revoked". Put a new refresh token in `/finance4tura/gdrive-oauth2`; the Lambda re-reads SSM after a failure.
+If Google rejects the refresh token (`invalid_grant` — revoked, or expired: tokens of an OAuth app in *Testing* status last 7 days), the backup stops with "Google Drive access has expired or was revoked". Renew it with `node scripts/renew-drive-backup-token.mjs` (browser sign-in with the account that owns the folder; it checks the folder before writing `/finance4tura/gdrive-oauth2`). The Lambda re-reads SSM after a failure. Keep the OAuth app **In production** (Google Cloud Console → Google Auth Platform → Audience) so tokens don't expire weekly.
 
 ---
 

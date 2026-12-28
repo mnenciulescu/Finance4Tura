@@ -70,6 +70,11 @@ aws cloudfront create-invalidation --distribution-id E1O9C9K6CO439 --paths "/*" 
 ### Scripts
 - `scripts/remap-expenses.mjs` — re-resolves the mapped income on every expense
   in the cloud tables, for all users. Live; run after bulk income changes.
+- `scripts/renew-drive-backup-token.mjs` — renews the Google Drive refresh
+  token of Admin → Back Up All Tables (browser sign-in, checks the backup
+  folder, then writes `/finance4tura/gdrive-oauth2`). Run when the backup says
+  Drive access expired. The Google OAuth app must be **In production**, or
+  tokens expire after 7 days.
   (The DynamoDB Local seed / table scripts were deleted; see git history.)
 
 ## Architecture
