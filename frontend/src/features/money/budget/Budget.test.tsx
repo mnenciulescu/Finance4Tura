@@ -9,6 +9,7 @@ const pad = (n: number) => String(n).padStart(2, "0");
 const INCOMES = [
   ...Array.from({ length: 12 }, (_, i) => ({ incomeId: `i${i + 1}`, seriesId: "sal", summary: "Salary", date: `2026-${pad(i + 1)}-10`, amount: 10000, currency: "RON", isRepeatable: true })),
   { incomeId: "old", seriesId: "old", summary: "Old salary", date: "2025-12-10", amount: 9000, currency: "RON" },
+  { incomeId: "next", seriesId: "next", summary: "Next salary", date: "2027-01-10", amount: 11000, currency: "RON" },
 ];
 const SEED = [
   { expenseId: "e1", seriesId: "rent", summary: "Rent", date: "2026-09-11", amount: 4000, priority: "High", status: "Completed", isRepeatable: true, mappedIncomeId: "i9" },
@@ -61,11 +62,24 @@ describe("Budget — periods", () => {
     expect(screen.getByRole("button", { name: "Next period" })).toBeDisabled();
   });
 
-  it("lists years with data up to the current one and switches to them", async () => {
+  it("opens next year before it starts, and Today returns to the current period", async () => {
     renderApp(<Budget />);
     await screen.findByText("Period 9 of 12");
     fireEvent.click(screen.getByRole("button", { name: "Year: 2026" }));
-    expect(screen.getAllByRole("menuitem").map(m => m.textContent)).toEqual(["2026", "2025"]);
+    fireEvent.click(screen.getByRole("menuitem", { name: "2027" }));
+    expect(await screen.findByText("Period 1 of 1")).toBeInTheDocument();
+    expect(screen.getByText("Next salary")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Today" }));
+    expect(await screen.findByText("Period 9 of 12")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Year: 2026" })).toBeInTheDocument();
+    expect(period()).toHaveAttribute("data-period", "i9");
+  });
+
+  it("lists every year with data, next year included, and switches to them", async () => {
+    renderApp(<Budget />);
+    await screen.findByText("Period 9 of 12");
+    fireEvent.click(screen.getByRole("button", { name: "Year: 2026" }));
+    expect(screen.getAllByRole("menuitem").map(m => m.textContent)).toEqual(["2027", "2026", "2025"]);
     fireEvent.click(screen.getByRole("menuitem", { name: "2025" }));
     expect(await screen.findByText("Period 1 of 1")).toBeInTheDocument();
     expect(screen.getByText("Old salary")).toBeInTheDocument();

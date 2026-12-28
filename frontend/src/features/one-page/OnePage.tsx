@@ -4,7 +4,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Icon, RevealScope, Sheet } from "../../ui";
 // Preloads the desktop dialogs / row actions the shared components switch to.
 import "../../ui/DeskOverlays";
-import { useBooks } from "../../data/queries";
+import { useBooks, useDeepLinkYear } from "../../data/queries";
 import { usePrivacy } from "../../context/PrivacyContext";
 import { useOnline } from "../../app/useOnline";
 import { openOverlayCount } from "../../app/overlays";
@@ -60,7 +60,13 @@ export default function OnePage() {
   }, []);
 
   // Deep links: ?expense=new|<id>&date=…, ?income=new|<id>. Consumed, so a
-  // reload does not reopen the form.
+  // reload does not reopen the form. The year switches to the entry's.
+  const [link] = useState(() => {
+    const exp = params.get("expense"), inc = params.get("income");
+    const id = exp ?? inc;
+    return { kind: (exp ? "expense" : "income") as "expense" | "income", id: id && id !== "new" ? id : undefined, date: params.get("date") ?? undefined, any: !!id };
+  });
+  useDeepLinkYear(link.kind, link.id, link.date, link.any);
   useEffect(() => {
     const exp = params.get("expense");
     const inc = params.get("income");

@@ -10,6 +10,7 @@ const incomes = [
   { incomeId: "a", date: "2026-01-10", summary: "S", amount: 10000 },
   { incomeId: "b", date: "2026-02-10", summary: "S", amount: 10000 },
   { incomeId: "c", date: "2025-05-10", summary: "S", amount: 8000 },
+  { incomeId: "d", date: "2027-01-10", summary: "S", amount: 11000 },
 ];
 const expenses = [
   { expenseId: "1", date: "2026-01-12", summary: "Rent", amount: 4000, priority: "High", status: "Pending" },
@@ -57,13 +58,17 @@ describe("Stats screen", () => {
     expect(screen.getByText("Holiday")).toBeInTheDocument();
   });
 
-  it("switches year from the shared year menu and caps it at the current year", async () => {
+  it("switches year from the shared year menu, next year included", async () => {
     renderApp(<StatsScreen />);
     await screen.findByText(/2 months with data · now/);
     fireEvent.click(screen.getByRole("button", { name: "Year: 2026" }));
-    expect(screen.getAllByRole("menuitem").map(m => m.textContent)).toEqual(["2026", "2025"]);
+    expect(screen.getAllByRole("menuitem").map(m => m.textContent)).toEqual(["2027", "2026", "2025"]);
     fireEvent.click(screen.getByRole("menuitem", { name: "2025" }));
     expect(await screen.findByText(/^1 month with data$/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Year: 2025" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "2027" }));
+    expect(await screen.findByText(/^1 month with data$/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Year: 2027" })).toBeInTheDocument();
   });
 
   it("shows an empty state for a year with no data", async () => {

@@ -52,9 +52,12 @@ describe("expandDates — monthly frequency", () => {
   test("handles month-end dates (does not overflow)", () => {
     // Jan 31 → Feb 28 in non-leap year
     const result = expandDates("2026-01-31", "2026-03-31", "monthly");
-    assert.equal(result[0], "2026-01-31");
-    // Feb 31 → Feb 28 (UTC setUTCMonth behaviour: day clamped)
-    assert.ok(result[1].startsWith("2026-02") || result[1].startsWith("2026-03"));
+    assert.deepEqual(result, ["2026-01-31", "2026-02-28", "2026-03-31"]);
+  });
+
+  test("keeps the day after a short month (30 Jan never drifts to the 2nd)", () => {
+    const result = expandDates("2026-01-30", "2026-05-31", "monthly");
+    assert.deepEqual(result, ["2026-01-30", "2026-02-28", "2026-03-30", "2026-04-30", "2026-05-30"]);
   });
 
   test("leap year February", () => {

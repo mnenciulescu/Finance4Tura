@@ -42,13 +42,11 @@ export function MoneyScreen({
 
 /**
  * Year pull-down (shared YearContext with Stats). Lists the years that have
- * data, capped at the current year.
+ * data (next year's too, once its entries exist) and the current year.
  */
 export function YearMenu({ years }: { years: number[] }) {
   const { selectedYear, setSelectedYear } = useYear();
-  const thisYear = new Date().getFullYear();
   const items: MenuEntry[] = [...years]
-    .filter(y => y <= thisYear)
     .sort((a, b) => b - a)
     .map(y => ({ id: String(y), label: String(y), selected: y === selectedYear, onAction: () => setSelectedYear(y) }));
   return <PullDownMenu label={`Year: ${selectedYear}`} text={selectedYear} items={items} appearance="text" />;

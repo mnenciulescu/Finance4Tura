@@ -76,6 +76,11 @@ aws cloudfront create-invalidation --distribution-id E1O9C9K6CO439 --paths "/*" 
   stores the Web client the backup screen renews with. The Google OAuth app
   stays in **Testing** (owner's choice), so tokens last 7 days: renew from the
   backup screen, or with this script.
+- `scripts/year-end-rollover.mjs` — rolls one user's incomes and expenses
+  into next year (rules: `Documentation/Year_End_Rollover_Prompt.md`): extends
+  series running to December, copies special one-time expenses, lists
+  hand-added monthly entries, skips duplicates, re-maps. Dry run by default;
+  `--apply`, `--user`, `--year`, `--include "<summary>"`. Run for 2027 on 28 Dec 2026.
   (The DynamoDB Local seed / table scripts were deleted; see git history.)
 
 ## Architecture
@@ -243,9 +248,11 @@ Route `/money` — `features/money/budget/Budget.tsx`.
 
 - One income period at a time in a **CSS scroll-snap pager** (incomes in the
   selected year); ‹ › buttons, "Period N of M", and a **Today** button when
-  off the current period. The pager takes the visible card's height.
-- Nav bar: **year menu** (years with data, capped at the current year;
-  `YearContext`, shared with Stats), **eye** (income amounts), **+** (New
+  off the current period (from another year it returns to the current year).
+  Deep links to an entry open Budget on that entry's year (an expense's
+  mapped income's year; `useDeepLinkYear` in `data/queries.ts`). The pager takes the visible card's height.
+- Nav bar: **year menu** (years with data — next year's too, once it has
+  entries — plus the current year; `YearContext`, shared with Stats), **eye** (income amounts), **+** (New
   Expense / New Income).
 - Period card: `PeriodHeader` (date, *Current* badge, name, private amount,
   ··· menu: Edit Income, Add Expense to This Period, Delete Income), the
@@ -634,7 +641,7 @@ Totals also `originalAmount`, `originalCurrency`, `legacySnapshotId`.
 
 ### Key Business Logic
 
-**Repeating events**: Expanded into individual DynamoDB records at creation time. All occurrences share a `seriesId`. Moving a series' end later adds records, earlier deletes them (see *Ends on edit*).
+**Repeating events**: Expanded into individual DynamoDB records at creation time (monthly keeps the start's day; a day the month lacks becomes its last day — 30 Jan → 28 Feb → 30 Mar; before Dec 2026 it drifted, e.g. Digi to the 2nd). All occurrences share a `seriesId`. Moving a series' end later adds records, earlier deletes them (see *Ends on edit*).
 
 **Income auto-mapping**: `resolveIncome(expenseDate, userId)` in `expenses.mjs` scans Incomes where `date <= expenseDate` and returns the one with the latest date. Applied per-occurrence for repeating expenses, and re-run when an expense's date changes.
 
@@ -740,7 +747,7 @@ cd backend && node --test src/**/*.test.mjs
 ### Test coverage
 | Scope | Files | Tests |
 |---|---|---|
-| Frontend logic | `expandDates`, `incomeMapping`, `entryValidation` (date limits, Ends, required fields), `driveAuth`, `statistics`, `YearContext`, `parseAmount`, `split`, `theme`, `navigation` | 110 incl. guards and request limits |
+| Frontend logic | `expandDates` (month-end day kept), `entryYear`, `incomeMapping`, `entryValidation` (date limits, Ends, required fields), `driveAuth`, `statistics`, `YearContext`, `parseAmount`, `split`, `theme`, `navigation` | 114 incl. guards and request limits |
 | Frontend guards | `guards.test.ts` — colour/radius/shadow/type tokens, 16 px controls, one 430 px column, pinch zoom | (in the row above) |
 | Frontend UI library | `ui/ui.test.tsx` — sheets, discard prompt, overlay stack + system back, remount while opening, alerts, swipe two-step, PrivateValue, controls, toasts | 23 |
 | Frontend screens | Today (10), split slots on Today + Split (29), Budget (13), forms (8), Stats (6), Invest — Portfolio v2 on the phone (7), Library (6), HQ (6), shell (7), Settings/Admin/Login (11) | 102 |
@@ -749,7 +756,7 @@ cd backend && node --test src/**/*.test.mjs
 | Cross-platform (Playwright) | back navigation, discard prompt, iOS-only edge swipe, long-press menu, hold-to-reveal, comma decimals, no overflow at 360/393/430 px × 2 themes, Invest eye + stacked run dialog at 360 px — on both profiles | 28 |
 | One-Page (Playwright) | `e2e/onepage.spec.ts` on desktop Chrome (1440) and desktop WebKit (1280): 4/3/2/1 columns, block order (no old Investments blocks) and the double-width Portfolio v2, independent column scroll, no overflow at 1024–1920 px × 2 themes, Back closes dialogs, dirty-form Escape, hover two-step delete, right-click menu, account menu navigation, holdings eye flag (mouse and Space), shortcuts, cross-links, Portfolio v2 (masking, range, expand, run progress), closing the expense dialog after a direct open never leaves the app | 44 |
 | Backend handlers | `validation` (date limits: 18 months ahead, Romanian today, edits), `amountValidation`, `adminBackup` (all stack tables + IAM, CSV, admin check, pagination, Drive folder/upload, expired token, renewal) | 47 |
-| Backend lib | `expandDates`, `resolveIncome`, `entryDates` (series-end plan, applying it to expenses and incomes with a fake DynamoDB) | 32 |
+| Backend lib | `expandDates`, `resolveIncome`, `entryDates` (series-end plan, applying it to expenses and incomes with a fake DynamoDB) | 33 |
 | Backend Portfolio v2 | `portfolioV2.test.mjs` — per-model request options (Haiku), FX matrix, asset validation, ISIN, agent-result checks, new-data rule, same-day replacement, values, Totals, run summary, agent loop with a mocked SDK (budget, past sources, deeper pass), stale prices, imported history kept by same-day replacement, run queue, page cap and low effort, pre-check | 29 |
 
 Vitest page tests render with Testing Library inside `test/utils.tsx`

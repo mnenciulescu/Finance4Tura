@@ -24,7 +24,7 @@ export default function Budget() {
   const incomesQ = useIncomes();
   const expensesQ = useExpenses();
   const qc = useQueryClient();
-  const { selectedYear } = useYear();
+  const { selectedYear, setSelectedYear } = useYear();
   const { incomeVisible, setIncomeVisible } = usePrivacy();
   const { openExpense, openIncome } = useForms();
   const toggle = useToggleExpense();
@@ -42,6 +42,10 @@ export default function Budget() {
   );
   const currentIdx = currentIndex(yearIncomes, today);
   const homeIdx = currentIdx === -1 ? 0 : currentIdx;
+  // Today from another year goes back to the current year's current period.
+  const thisYear = Number(today.slice(0, 4));
+  const offYear = selectedYear !== thisYear;
+  const goHome = () => (offYear ? setSelectedYear(thisYear) : scrollToIndex(homeIdx));
   const byIncome = useMemo(() => groupByIncome(expensesQ.data ?? []), [expensesQ.data]);
 
   const scrollToIndex = useCallback((idx: number, smooth = true) => {
@@ -60,10 +64,10 @@ export default function Budget() {
 
   // Re-tapping the Money tab returns to the current period.
   useEffect(() => {
-    const onReselect = (e: Event) => { if ((e as CustomEvent).detail === "money") scrollToIndex(homeIdx); };
+    const onReselect = (e: Event) => { if ((e as CustomEvent).detail === "money") goHome(); };
     window.addEventListener(TAB_RESELECT_EVENT, onReselect);
     return () => window.removeEventListener(TAB_RESELECT_EVENT, onReselect);
-  }, [homeIdx, scrollToIndex]);
+  });
 
   const onScroll = () => {
     const el = pager.current;
@@ -145,8 +149,8 @@ export default function Budget() {
             <span className={s.pagerLabel} aria-live="polite">Period {active + 1} of {yearIncomes.length}</span>
             <IconButton icon="chevronRight" label="Next period" disabled={active >= yearIncomes.length - 1} onClick={() => scrollToIndex(active + 1)} />
             <span className={s.flex} />
-            {active !== homeIdx && (
-              <Button variant="tinted" size="small" onClick={() => scrollToIndex(homeIdx)}>Today</Button>
+            {(offYear || active !== homeIdx) && (
+              <Button variant="tinted" size="small" onClick={goHome}>Today</Button>
             )}
           </div>
 

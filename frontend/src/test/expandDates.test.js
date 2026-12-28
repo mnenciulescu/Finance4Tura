@@ -4,23 +4,24 @@
  */
 
 function expandDates(startDate, endDate, frequency) {
+  if (frequency === "monthly") {
+    const [y, m, d] = startDate.split("-").map(Number);
+    const dates = [];
+    for (let i = 0; ; i++) {
+      const last = new Date(Date.UTC(y, m + i, 0)).getUTCDate();
+      const date = new Date(Date.UTC(y, m - 1 + i, Math.min(d, last))).toISOString().slice(0, 10);
+      if (date > endDate) return dates;
+      dates.push(date);
+    }
+  }
+  const step = frequency === "daily" ? 1 : frequency === "weekly" ? 7 : 0;
   const dates = [];
   let current = new Date(`${startDate}T00:00:00Z`);
   const end = new Date(`${endDate}T00:00:00Z`);
-
   while (current <= end) {
     dates.push(current.toISOString().slice(0, 10));
-    if (frequency === "daily") {
-      current = new Date(current.getTime() + 86_400_000);
-    } else if (frequency === "weekly") {
-      current = new Date(current.getTime() + 7 * 86_400_000);
-    } else if (frequency === "monthly") {
-      const next = new Date(current);
-      next.setUTCMonth(next.getUTCMonth() + 1);
-      current = next;
-    } else {
-      break;
-    }
+    if (!step) break;
+    current = new Date(current.getTime() + step * 86_400_000);
   }
   return dates;
 }
@@ -66,6 +67,10 @@ describe("expandDates", () => {
       const result = expandDates("2024-01-29", "2024-03-29", "monthly");
       expect(result[1]).toBe("2024-02-29");
       expect(result[2]).toBe("2024-03-29");
+    });
+
+    it("keeps the day after a short month (30 Jan never drifts to the 2nd)", () => {
+      expect(expandDates("2026-01-30", "2026-04-30", "monthly")).toEqual(["2026-01-30", "2026-02-28", "2026-03-30", "2026-04-30"]);
     });
   });
 

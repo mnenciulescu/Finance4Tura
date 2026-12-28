@@ -34,7 +34,7 @@ const FILTERS: Record<Filter, (e: Expense) => boolean> = {
 export function BudgetBlock() {
   const incomesQ = useIncomes();
   const expensesQ = useExpenses();
-  const { selectedYear } = useYear();
+  const { selectedYear, setSelectedYear } = useYear();
   const { incomeVisible } = usePrivacy();
   const { openExpense, openIncome } = useForms();
   const toggle = useToggleExpense();
@@ -65,7 +65,13 @@ export function BudgetBlock() {
     if (next) setPeriod(next === yearIncomes[homeIdx] ? null : next.incomeId);
   };
   // ← / → / T from the page's keyboard shortcuts.
-  useCommand<number>(PERIOD_EVENT, d => (d === 0 ? go(homeIdx) : go(idx + d)));
+  // Today from another year goes back to the current year's current period.
+  const thisYear = Number(today.slice(0, 4));
+  const offYear = selectedYear !== thisYear;
+  const goHome = () => {
+    if (offYear) { setPeriod(null); setSelectedYear(thisYear); } else go(homeIdx);
+  };
+  useCommand<number>(PERIOD_EVENT, d => (d === 0 ? goHome() : go(idx + d)));
 
   const loading = incomesQ.isPending || expensesQ.isPending;
   const error = incomesQ.isError || expensesQ.isError;
@@ -117,7 +123,7 @@ export function BudgetBlock() {
             <IconButton icon="chevronRight" label="Next period" disabled={idx >= yearIncomes.length - 1} onClick={() => go(idx + 1)} />
             <span className={s.flex} />
             <span className={s.periodCount}>{`Period ${idx + 1} of ${yearIncomes.length}`}</span>
-            {idx !== homeIdx && <Button variant="tinted" size="small" onClick={() => go(homeIdx)}>Today</Button>}
+            {(offYear || idx !== homeIdx) && <Button variant="tinted" size="small" onClick={goHome}>Today</Button>}
           </div>
 
           <article className={[b.periodCard, s.flushCard].join(" ")} data-period={income.incomeId} aria-hidden="false">

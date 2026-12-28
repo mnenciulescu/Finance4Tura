@@ -5,6 +5,9 @@ December (after 30 June, so that 31 December of next year is within the
 18-month date limit). "Current year" means the year that is ending, and
 "next year" means the one after it.
 
+`scripts/year-end-rollover.mjs` implements these rules (dry run by default,
+`--apply` to write); it was used for 2026 → 2027.
+
 ---
 
 ## Context

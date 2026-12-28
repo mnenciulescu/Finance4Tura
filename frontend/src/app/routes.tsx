@@ -9,6 +9,7 @@ import Today from "../features/today/Today";
 import { ScreenSkeleton } from "../ui/Display";
 import { LayoutContext } from "../ui/layout";
 import { ONE_PAGE_PATH, opensOnePage } from "./onePage";
+import { useDeepLinkYear } from "../data/queries";
 
 // Every screen but Today loads on first visit (proposal §12.6 bundle budget).
 const Budget = lazy(() => import("../features/money/budget/Budget"));
@@ -36,11 +37,14 @@ function OpenForm({ kind }: { kind: "expense" | "income" }) {
   const { openExpense, openIncome } = useForms();
   const editId = id && id !== "new" ? id : params.get("id") ?? undefined;
   const date = params.get("date") ?? undefined;
+  // Budget opens on the entry's year (next year's entries before it starts).
+  const ready = useDeepLinkYear(kind, editId, date);
   useEffect(() => {
+    if (!ready) return;
     if (kind === "expense") openExpense({ id: editId, date });
     else openIncome({ id: editId });
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  return <Navigate to="/money" replace />;
+  }, [ready]); // eslint-disable-line react-hooks/exhaustive-deps
+  return ready ? <Navigate to="/money" replace /> : <Loading />;
 }
 
 /** Old routes redirect, preserving query strings (proposal Appendix B). */

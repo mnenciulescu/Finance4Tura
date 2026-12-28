@@ -1,4 +1,6 @@
 import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
+import { useEffect, useRef } from "react";
+import { useYear } from "../context/YearContext";
 import { listIncomes, getIncome } from "../api/incomes";
 import { listExpenses, updateExpense, getExpense, resolveIncome } from "../api/expenses";
 import { listSplitPayments, updateSplitPayment } from "../api/splitPayments";
@@ -81,6 +83,43 @@ export function availableYears(incomes: Income[] | undefined): number[] {
   const years = new Set<number>((incomes ?? []).map(i => Number(i.date.slice(0, 4))));
   years.add(new Date().getFullYear());
   return [...years].sort((a, b) => a - b);
+}
+
+/**
+ * The Budget year an entry shows in: an expense's mapped income's year (its
+ * own date's if unmapped), an income's own year. `date` is the fallback for a
+ * new entry or an unknown id.
+ */
+export function entryYear(
+  kind: "expense" | "income", id: string | undefined, date: string | undefined,
+  incomes: Income[] | undefined, expenses: Expense[] | undefined,
+): number | null {
+  const found = !id ? undefined
+    : kind === "expense" ? expenses?.find(e => e.expenseId === id)
+    : incomes?.find(i => i.incomeId === id);
+  const d = (found && "mappedIncomeDate" in found ? found.mappedIncomeDate : null) ?? found?.date ?? date;
+  return d && /^\d{4}/.test(d) ? Number(d.slice(0, 4)) : null;
+}
+
+/**
+ * Deep links to an entry: once the lists have loaded, switch Budget / Stats
+ * to the entry's year (e.g. next year's, before it starts). Returns whether it
+ * is ready (no id, or the list loaded).
+ */
+export function useDeepLinkYear(kind: "expense" | "income", id: string | undefined, date: string | undefined, enabled = true) {
+  const { setSelectedYear } = useYear();
+  const incomes = useIncomes();
+  const expenses = useExpenses();
+  const list = kind === "expense" ? expenses : incomes;
+  const ready = !enabled || !id || !list.isPending;
+  const done = useRef(false);
+  useEffect(() => {
+    if (!enabled || !ready || done.current) return;
+    done.current = true;
+    const year = entryYear(kind, id, date, incomes.data, expenses.data);
+    if (year) setSelectedYear(year);
+  }, [enabled, ready]); // eslint-disable-line react-hooks/exhaustive-deps
+  return ready;
 }
 
 /** Tick / untick an expense, optimistically, reverting on failure. */
