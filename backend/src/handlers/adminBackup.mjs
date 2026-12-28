@@ -1,5 +1,5 @@
 import { DynamoDBClient, ScanCommand } from "@aws-sdk/client-dynamodb";
-import { SSMClient, GetParameterCommand } from "@aws-sdk/client-ssm";
+import { SSMClient, GetParameterCommand, PutParameterCommand } from "@aws-sdk/client-ssm";
 import { unmarshall } from "@aws-sdk/util-dynamodb";
 
 // Exported so tests can stub `.send`.
@@ -15,6 +15,11 @@ export const TABLES = [
 ];
 
 const FOLDER_ID = process.env.GDRIVE_BACKUP_FOLDER_ID;
+const PARAM = "/finance4tura/gdrive-oauth2";
+const DRIVE_SCOPE = "https://www.googleapis.com/auth/drive";
+/** Pages Google may send the renewal answer to (the app's /drive-auth.html). */
+const REDIRECTS = (process.env.DRIVE_AUTH_REDIRECTS || "").split(",").map(s => s.trim()).filter(Boolean);
+const EXPIRED = "Google Drive access has expired or was revoked.";
 
 // ── Response helpers ──────────────────────────────────────────────────────────
 
@@ -105,7 +110,7 @@ let _oauth2 = null;
 async function getOAuth2Creds() {
   if (_oauth2) return _oauth2;
   const resp = await ssm.send(new GetParameterCommand({
-    Name: "/finance4tura/gdrive-oauth2",
+    Name: PARAM,
     WithDecryption: true,
   }));
   _oauth2 = JSON.parse(resp.Parameter.Value);
@@ -122,7 +127,7 @@ async function getAccessToken(creds) {
     const txt = await resp.text();
     _oauth2 = null; // re-read SSM next time, so a renewed token is picked up at once
     if (txt.includes("invalid_grant")) {
-      throw new Error("Google Drive access has expired or was revoked. Renew the refresh token in SSM /finance4tura/gdrive-oauth2 (Documentation/Backup_Requirements.md).");
+      throw Object.assign(new Error(`${EXPIRED} Renew it from the backup screen (Renew Google Drive Access).`), { expired: true });
     }
     throw new Error(`Token refresh failed: ${txt}`);
   }
@@ -204,7 +209,67 @@ async function preview() {
       }
     })
   );
-  return ok({ folderName: today, tables });
+  return ok({ folderName: today, tables, drive: await driveStatus() });
+}
+
+/**
+ * Whether the stored refresh token still works. `authClientId` is the web
+ * OAuth client the app signs in with to renew it (null until configured).
+ */
+async function driveStatus() {
+  let creds;
+  try { creds = await getOAuth2Creds(); }
+  catch (e) { return { ok: false, expired: false, message: `Cannot read ${PARAM}: ${e.message}`, authClientId: null }; }
+  const authClientId = creds.web_client_id || null;
+  try {
+    await getAccessToken(creds);
+    return { ok: true, authClientId };
+  } catch (e) {
+    return { ok: false, expired: !!e.expired, message: e.expired ? EXPIRED : e.message, authClientId };
+  }
+}
+
+/**
+ * Renewal: exchanges the code Google sent to the app's /drive-auth.html for a
+ * refresh token of the web client, checks it can open the backup folder, then
+ * stores it (keeping the other fields, e.g. the desktop client of the script).
+ */
+async function authorize(body) {
+  const { code, redirectUri } = body || {};
+  if (!code || !redirectUri) return fail(400, "Missing code or redirectUri");
+  if (!REDIRECTS.includes(redirectUri)) return fail(400, "redirectUri is not allowed");
+  _oauth2 = null;
+  const creds = await getOAuth2Creds();
+  if (!creds.web_client_id || !creds.web_client_secret) return fail(400, "The web sign-in client is not configured (scripts/renew-drive-backup-token.mjs --web-client).");
+
+  const resp = await fetch("https://oauth2.googleapis.com/token", {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({
+      code, redirect_uri: redirectUri, grant_type: "authorization_code",
+      client_id: creds.web_client_id, client_secret: creds.web_client_secret,
+    }).toString(),
+  });
+  const tokens = await resp.json().catch(() => ({}));
+  if (!resp.ok) return fail(400, `Google refused the sign-in: ${tokens.error || resp.status}${tokens.error_description ? ` (${tokens.error_description})` : ""}`);
+  if (!tokens.refresh_token) return fail(400, "Google returned no refresh token. Remove the app's access at myaccount.google.com/permissions and try again.");
+  if (tokens.scope && !tokens.scope.split(" ").includes(DRIVE_SCOPE)) return fail(400, "Drive access was not granted. Try again and allow access to Google Drive.");
+
+  const folderResp = await fetch(`https://www.googleapis.com/drive/v3/files/${FOLDER_ID}?fields=id,name&supportsAllDrives=true`, {
+    headers: { Authorization: `Bearer ${tokens.access_token}` },
+  });
+  if (!folderResp.ok) return fail(400, `This Google account cannot open the backup folder (${folderResp.status}). Sign in with the account that owns it.`);
+  const folder = await folderResp.json();
+
+  const next = {
+    ...creds,
+    client_id: creds.web_client_id,
+    client_secret: creds.web_client_secret,
+    refresh_token: tokens.refresh_token,
+  };
+  await ssm.send(new PutParameterCommand({ Name: PARAM, Type: "SecureString", Overwrite: true, Value: JSON.stringify(next) }));
+  _oauth2 = next;
+  return ok({ ok: true, folderName: folder.name });
 }
 
 async function prepare() {
@@ -251,6 +316,7 @@ export const handler = async (event) => {
     if (method === "GET"  && path.endsWith("/preview"))   return await preview();
     if (method === "POST" && path.endsWith("/prepare"))   return await prepare();
     if (method === "POST" && path.endsWith("/run-table")) return await runTable(body);
+    if (method === "POST" && path.endsWith("/authorize")) return await authorize(body);
     return fail(404, "Not found");
   } catch (e) {
     console.error("[adminBackup] unhandled error:", e);

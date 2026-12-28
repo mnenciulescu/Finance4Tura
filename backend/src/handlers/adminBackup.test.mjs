@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { marshall } from "@aws-sdk/util-dynamodb";
 
 process.env.GDRIVE_BACKUP_FOLDER_ID = "root-folder";
+process.env.DRIVE_AUTH_REDIRECTS = "https://app.example/drive-auth.html";
 const { TABLES, toCsv, isCallerAdmin, handler, dynamo, ssm } = await import("./adminBackup.mjs");
 
 const template = readFileSync(new URL("../../template.yaml", import.meta.url), "utf8");
@@ -137,6 +138,7 @@ describe("handler (DynamoDB, SSM and Google Drive stubbed)", () => {
     assert.match(body.folderName, /^\d{4}-\d{2}-\d{2}$/);
     assert.deepEqual(body.tables.map(t => t.name), TABLES);
     assert.ok(body.tables.every(t => t.count === 5));
+    assert.deepEqual(body.drive, { ok: true, authClientId: null });
   });
 
   test("prepare creates a dated folder, picking a free name when one exists", async () => {
@@ -193,6 +195,83 @@ describe("handler (DynamoDB, SSM and Google Drive stubbed)", () => {
     const { status, body } = parse(await handler(adminEvent("POST", "/admin/backup/prepare")));
     assert.equal(status, 500);
     assert.match(body.message, /Google Drive access has expired or was revoked/);
+  });
+
+  test("preview reports an expired token and the web client used to renew it", async () => {
+    ssm.send = async () => ({ Parameter: { Value: JSON.stringify({ client_id: "c", client_secret: "s", refresh_token: "r", web_client_id: "web-id", web_client_secret: "ws" }) } });
+    const base = globalThis.fetch;
+    globalThis.fetch = async (url, opts) => (url.startsWith("https://oauth2")
+      ? { ok: false, status: 400, text: async () => '{"error":"invalid_grant"}' }
+      : base(url, opts));
+    const { status, body } = parse(await handler(adminEvent("GET", "/admin/backup/preview")));
+    assert.equal(status, 200);
+    assert.equal(body.tables.length, TABLES.length);
+    assert.deepEqual(body.drive, { ok: false, expired: true, message: "Google Drive access has expired or was revoked.", authClientId: "web-id" });
+  });
+
+  describe("authorize (renewal from the backup screen)", () => {
+    let saved, tokenBody, tokenAnswer, folderOk;
+    beforeEach(() => {
+      saved = null; tokenBody = null; folderOk = true;
+      tokenAnswer = { access_token: "at", refresh_token: "new-rt", scope: "https://www.googleapis.com/auth/drive" };
+      ssm.send = async (cmd) => {
+        if (cmd.constructor.name === "PutParameterCommand") { saved = cmd.input; return {}; }
+        return { Parameter: { Value: JSON.stringify({ client_id: "desk", client_secret: "ds", refresh_token: "old", desktop_client_id: "desk", desktop_client_secret: "ds", web_client_id: "web-id", web_client_secret: "ws" }) } };
+      };
+      globalThis.fetch = async (url, opts = {}) => {
+        if (url === "https://oauth2.googleapis.com/token") {
+          tokenBody = Object.fromEntries(new URLSearchParams(opts.body));
+          return { ok: !tokenAnswer.error, status: tokenAnswer.error ? 400 : 200, json: async () => tokenAnswer };
+        }
+        if (url.includes("/drive/v3/files/root-folder")) return { ok: folderOk, status: folderOk ? 200 : 404, json: async () => ({ id: "root-folder", name: "4TURA_DB_Backups" }) };
+        throw new Error(`unexpected fetch ${url}`);
+      };
+    });
+    const call = body => handler(adminEvent("POST", "/admin/backup/authorize", body)).then(parse);
+    const good = { code: "abc", redirectUri: "https://app.example/drive-auth.html" };
+
+    test("exchanges the code with the web client, checks the folder, then saves the new token", async () => {
+      const { status, body } = await call(good);
+      assert.equal(status, 200);
+      assert.deepEqual(body, { ok: true, folderName: "4TURA_DB_Backups" });
+      assert.deepEqual(tokenBody, { code: "abc", redirect_uri: good.redirectUri, grant_type: "authorization_code", client_id: "web-id", client_secret: "ws" });
+      assert.equal(saved.Name, "/finance4tura/gdrive-oauth2");
+      assert.equal(saved.Type, "SecureString");
+      const value = JSON.parse(saved.Value);
+      assert.equal(value.client_id, "web-id");
+      assert.equal(value.client_secret, "ws");
+      assert.equal(value.refresh_token, "new-rt");
+      assert.equal(value.desktop_client_id, "desk", "the script's client is kept");
+    });
+
+    test("only admins, only the app's own redirect page", async () => {
+      const ev = adminEvent("POST", "/admin/backup/authorize", good);
+      ev.requestContext.authorizer.claims["cognito:groups"] = "users";
+      assert.equal((await handler(ev)).statusCode, 403);
+      assert.equal((await call({ ...good, redirectUri: "https://evil.example/drive-auth.html" })).status, 400);
+      assert.equal((await call({ redirectUri: good.redirectUri })).status, 400);
+      assert.equal(saved, null);
+    });
+
+    test("nothing is saved when Google refuses, gives no refresh token, no Drive scope, or the folder is not visible", async () => {
+      tokenAnswer = { error: "invalid_grant" };
+      assert.match((await call(good)).body.message, /Google refused the sign-in: invalid_grant/);
+      tokenAnswer = { access_token: "at", scope: "https://www.googleapis.com/auth/drive" };
+      assert.match((await call(good)).body.message, /no refresh token/);
+      tokenAnswer = { access_token: "at", refresh_token: "rt", scope: "openid" };
+      assert.match((await call(good)).body.message, /Drive access was not granted/);
+      tokenAnswer = { access_token: "at", refresh_token: "rt" };
+      folderOk = false;
+      assert.match((await call(good)).body.message, /cannot open the backup folder/);
+      assert.equal(saved, null);
+    });
+
+    test("needs the web client to be configured", async () => {
+      ssm.send = async () => ({ Parameter: { Value: JSON.stringify({ client_id: "c", client_secret: "s", refresh_token: "r" }) } });
+      const { status, body } = await call(good);
+      assert.equal(status, 400);
+      assert.match(body.message, /web sign-in client is not configured/);
+    });
   });
 
   test("unknown route → 404", async () => {

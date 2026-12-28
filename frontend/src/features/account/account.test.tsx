@@ -22,14 +22,18 @@ const BACKUP_TABLES = ["Incomes", "Expenses", "PortfolioV2_Runs"];
 const backupRunTable = vi.fn((table: string, _folderId: string) => Promise.resolve(
   table === "PortfolioV2_Runs" ? { table, rows: 0, ok: false, error: "Drive unavailable" } : { table, rows: 7, ok: true },
 ));
+let backupDrive: object | undefined = { ok: true, authClientId: "web-id" };
+const backupAuthorize = vi.fn((_code: string, _uri: string) => Promise.resolve({ ok: true, folderName: "4TURA_DB_Backups" }));
 vi.mock("../../api/adminBackup", () => ({
-  backupPreview: () => Promise.resolve({ folderName: "2026-12-28", tables: BACKUP_TABLES.map(name => ({ name, count: 7 })) }),
+  backupPreview: () => Promise.resolve({ folderName: "2026-12-28", tables: BACKUP_TABLES.map(name => ({ name, count: 7 })), drive: backupDrive }),
+  backupAuthorize: (c: string, u: string) => backupAuthorize(c, u),
   backupPrepare: () => Promise.resolve({ folderId: "f1", folderName: "2026-12-28", folderUrl: "https://drive.google.com/drive/folders/f1" }),
   backupRunTable: (t: string, f: string) => backupRunTable(t, f),
 }));
 vi.mock("../../api/appSettings", async orig => ({ ...(await orig<object>()), getAppSettings: () => Promise.resolve({ googleLoginEnabled: false, createAccountEnabled: true }) }));
 
 const { default: Settings } = await import("./settings/Settings");
+const { leavePage } = await import("./admin/driveAuth");
 const { default: Admin } = await import("./admin/Admin");
 const { default: Login } = await import("../auth/Login");
 const { AppSettingsProvider } = await import("../../context/AppSettingsContext");
@@ -97,6 +101,55 @@ describe("Admin", () => {
     expect(screen.getAllByLabelText("ok")).toHaveLength(2);
     expect(screen.getAllByLabelText("error")).toHaveLength(1);
     expect(screen.getByRole("link", { name: "Open in Drive" })).toHaveAttribute("href", "https://drive.google.com/drive/folders/f1");
+  });
+
+  it("offers to renew Google Drive access when it expired, and leaves for Google's consent screen", async () => {
+    backupDrive = { ok: false, expired: true, message: "Google Drive access has expired or was revoked.", authClientId: "web-id" };
+    const go = vi.spyOn(leavePage, "to").mockImplementation(() => {});
+    try {
+      renderApp(<Admin />, { route: "/admin" });
+      fireEvent.click(await screen.findByRole("button", { name: "Back Up All Tables" }));
+      const sheet = await screen.findByRole("dialog", { name: "Back Up All Tables" });
+      expect(await within(sheet).findByText(/Google Drive access has expired/)).toBeInTheDocument();
+      expect(within(sheet).queryByRole("button", { name: "Back Up Now" })).toBeNull();
+      fireEvent.click(within(sheet).getByRole("button", { name: "Renew Google Drive Access" }));
+      expect(go).toHaveBeenCalledTimes(1);
+      const url = new URL(go.mock.calls[0][0]);
+      expect(url.origin + url.pathname).toBe("https://accounts.google.com/o/oauth2/v2/auth");
+      expect(url.searchParams.get("client_id")).toBe("web-id");
+      expect(url.searchParams.get("redirect_uri")).toBe(`${window.location.origin}/drive-auth.html`);
+      expect(url.searchParams.get("scope")).toBe("https://www.googleapis.com/auth/drive");
+      expect(url.searchParams.get("access_type")).toBe("offline");
+      expect(url.searchParams.get("prompt")).toBe("consent");
+      const pending = JSON.parse(localStorage.getItem("driveAuth.pending")!);
+      expect(pending.state).toBe(url.searchParams.get("state"));
+      expect(pending.returnTo).toBe("/admin");
+    } finally {
+      go.mockRestore();
+      backupDrive = { ok: true, authClientId: "web-id" };
+    }
+  });
+
+  it("back from Google: reopens the backup, saves the new access once, then allows backing up", async () => {
+    localStorage.setItem("driveAuth.pending", JSON.stringify({ state: "s1", returnTo: "/admin", at: Date.now() }));
+    localStorage.setItem("driveAuth.result", JSON.stringify({ code: "the-code", state: "s1", error: null }));
+    backupAuthorize.mockClear();
+    renderApp(<Admin />, { route: "/admin" });
+    const sheet = await screen.findByRole("dialog", { name: "Back Up All Tables" });
+    expect(await within(sheet).findByText("Google Drive access renewed (folder 4TURA_DB_Backups).")).toBeInTheDocument();
+    expect(await within(sheet).findByRole("button", { name: "Back Up Now" })).toBeInTheDocument();
+    expect(backupAuthorize.mock.calls).toEqual([["the-code", `${window.location.origin}/drive-auth.html`]]);
+    expect(localStorage.getItem("driveAuth.result")).toBeNull();
+  });
+
+  it("ignores an answer from Google that this browser did not ask for", async () => {
+    localStorage.setItem("driveAuth.pending", JSON.stringify({ state: "mine", returnTo: "/admin", at: Date.now() }));
+    localStorage.setItem("driveAuth.result", JSON.stringify({ code: "x", state: "other", error: null }));
+    backupAuthorize.mockClear();
+    renderApp(<Admin />, { route: "/admin" });
+    const sheet = await screen.findByRole("dialog", { name: "Back Up All Tables" });
+    expect(await within(sheet).findByText(/did not match a renewal started here/)).toBeInTheDocument();
+    expect(backupAuthorize).not.toHaveBeenCalled();
   });
 
   it("does not let the admin change their own role", async () => {

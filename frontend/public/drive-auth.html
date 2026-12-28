@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Google Drive access</title>
+  <style>
+    :root { color-scheme: light dark; }
+    body { margin: 0; padding: 2rem 16px; font: 17px/1.4 -apple-system, system-ui, sans-serif; background: Canvas; color: CanvasText; }
+  </style>
+</head>
+<body>
+  <p id="msg">Returning to 4TURA Home…</p>
+  <script>
+    // Google sends the backup-renewal answer here (Admin → Back Up All Tables →
+    // Renew Google Drive Access). Hand it to the app and go back to where it started.
+    (function () {
+      var q = new URLSearchParams(location.search);
+      var back = "/admin";
+      try {
+        var pending = JSON.parse(localStorage.getItem("driveAuth.pending") || "null");
+        if (pending && typeof pending.returnTo === "string" && pending.returnTo.charAt(0) === "/" && pending.returnTo.charAt(1) !== "/") back = pending.returnTo;
+        localStorage.setItem("driveAuth.result", JSON.stringify({ code: q.get("code"), state: q.get("state"), error: q.get("error") }));
+      } catch (e) {
+        document.getElementById("msg").textContent = "Could not hand the answer to the app (storage blocked). Close this page and try again.";
+        return;
+      }
+      location.replace(back);
+    })();
+  </script>
+</body>
+</html>

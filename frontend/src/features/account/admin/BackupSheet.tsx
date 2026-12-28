@@ -1,36 +1,72 @@
 import { useEffect, useState } from "react";
+import { useLocation } from "react-router-dom";
 import { Button, Icon, Notice, ScreenSkeleton, Sheet } from "../../../ui";
-import { backupPreview, backupPrepare, backupRunTable } from "../../../api/adminBackup";
+import { backupAuthorize, backupPreview, backupPrepare, backupRunTable } from "../../../api/adminBackup";
+import { clearDriveAuth, driveRedirectUri, onceForCode, startDriveAuth, type DriveAuthResult } from "./driveAuth";
 import s from "./Admin.module.css";
+
+interface Drive { ok: boolean; expired?: boolean; message?: string; authClientId: string | null }
 
 type RowStatus = "pending" | "running" | "ok" | "error";
 interface Row { name: string; count: number; status: RowStatus; rows?: number; error?: string; }
 interface State {
-  phase: "loading" | "preview" | "running" | "done";
+  phase: "loading" | "renewing" | "preview" | "running" | "done";
+  drive?: Drive;
   folderName?: string;
   folderUrl?: string | null;
   folderError?: string;
   rows: Row[];
 }
 
-/** Backup ALL tables to Google Drive with per-table progress (same flow as before). */
-export function BackupSheet({ isOpen, onClose }: { isOpen: boolean; onClose: () => void }) {
+const message = (e: any, fallback: string) => e?.response?.data?.message || e?.message || fallback;
+
+/**
+ * Backup ALL tables to Google Drive with per-table progress. When Google Drive
+ * access has expired, the sheet offers **Renew Google Drive Access** (Google's
+ * consent screen, then back here); `resume` is Google's answer on return.
+ */
+export function BackupSheet({ isOpen, onClose, resume = null }: { isOpen: boolean; onClose: () => void; resume?: DriveAuthResult | null }) {
   const [state, setState] = useState<State | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [renewed, setRenewed] = useState<string | null>(null);
+  const location = useLocation();
 
   useEffect(() => {
     if (!isOpen) return;
+    let live = true;
     setError(null);
-    setState({ phase: "loading", rows: [] });
-    backupPreview()
-      .then((data: any) => setState({
+    setRenewed(null);
+    const preview = () => backupPreview()
+      .then((data: any) => live && setState({
         phase: "preview",
         folderName: data.folderName,
         folderUrl: null,
+        drive: data.drive,
         rows: data.tables.map((t: any) => ({ name: t.name, count: t.count, error: t.error, status: t.error ? "error" : "pending" })),
       }))
-      .catch((e: any) => { setError(e?.response?.data?.message || e?.message || "Preview failed"); setState(null); });
-  }, [isOpen]);
+      .catch((e: any) => { if (live) { setError(message(e, "Preview failed")); setState(null); } });
+
+    if (resume) {
+      clearDriveAuth();
+      setState({ phase: "renewing", rows: [] });
+      const renew = resume.code
+        ? onceForCode(resume.code, () => backupAuthorize(resume.code!, driveRedirectUri())).then(
+            (r: any) => live && setRenewed(`Google Drive access renewed${r?.folderName ? ` (folder ${r.folderName})` : ""}.`),
+            (e: any) => live && setError(message(e, "Renewal failed")))
+        : Promise.resolve(live && setError(resume.error));
+      renew.then(preview);
+    } else {
+      setState({ phase: "loading", rows: [] });
+      preview();
+    }
+    return () => { live = false; };
+  }, [isOpen, resume]);
+
+  const renew = () => {
+    const clientId = state?.drive?.authClientId;
+    if (clientId && !startDriveAuth(clientId, location.pathname + location.search)) setError("This browser blocks storage, so the renewal cannot come back here.");
+  };
+  const driveDown = state?.phase === "preview" && state.drive && !state.drive.ok;
 
   const run = async () => {
     if (!state) return;
@@ -58,7 +94,7 @@ export function BackupSheet({ isOpen, onClose }: { isOpen: boolean; onClose: () 
   };
 
   const running = state?.phase === "running";
-  const title = !state || state.phase === "loading" || state.phase === "preview" ? "Back Up All Tables"
+  const title = !state || state.phase === "loading" || state.phase === "renewing" || state.phase === "preview" ? "Back Up All Tables"
     : state.phase === "running" ? "Backup in progress…"
     : state.folderError ? "Backup failed"
     : state.rows.every(r => r.status === "ok") ? "Backup complete" : "Backup completed with errors";
@@ -67,11 +103,21 @@ export function BackupSheet({ isOpen, onClose }: { isOpen: boolean; onClose: () 
     <Sheet isOpen={isOpen} onClose={() => { if (!running) onClose(); }} veto={() => running} title={title}>
       <div className={s.sheetBody}>
         {error && <Notice>{error}</Notice>}
+        {renewed && <Notice tone="info">{renewed}</Notice>}
         {state?.phase === "loading" && <ScreenSkeleton blocks={1} />}
-        {state && state.phase !== "loading" && (
+        {state?.phase === "renewing" && <p className={s.note}>Saving the new Google Drive access…</p>}
+        {state && state.phase !== "loading" && state.phase !== "renewing" && (
           <>
             {state.folderError && <Notice>{state.folderError}</Notice>}
-            {state.phase === "preview" && (
+            {driveDown && (
+              <Notice>
+                {state.drive!.expired
+                  ? "Google Drive access has expired (the Google app is in Testing mode, so access lasts 7 days). Renew it to back up."
+                  : `Google Drive is not reachable: ${state.drive!.message}`}
+                {!state.drive!.authClientId && " Renewing from here needs the web sign-in client: run scripts/renew-drive-backup-token.mjs --web-client <file> once, or run the script without it to renew from the terminal."}
+              </Notice>
+            )}
+            {state.phase === "preview" && !driveDown && (
               <p className={s.note}>Saves to Google Drive folder <strong>{state.folderName}</strong>. This exports data for <strong>all users</strong>.</p>
             )}
             {state.phase !== "preview" && state.folderName && (
@@ -102,7 +148,9 @@ export function BackupSheet({ isOpen, onClose }: { isOpen: boolean; onClose: () 
               {state.phase === "preview" ? (
                 <>
                   <Button variant="gray" size="large" block onClick={onClose}>Cancel</Button>
-                  <Button variant="filled" size="large" block onClick={run}>Back Up Now</Button>
+                  {driveDown
+                    ? state.drive!.authClientId && <Button variant="filled" size="large" block onClick={renew}>Renew Google Drive Access</Button>
+                    : <Button variant="filled" size="large" block onClick={run}>Back Up Now</Button>}
                 </>
               ) : (
                 <Button variant="filled" size="large" block disabled={running} onClick={onClose}>{running ? "Working…" : "Done"}</Button>

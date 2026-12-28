@@ -14,6 +14,13 @@
  * Usage (from the repo root, with AWS credentials for eu-central-1):
  *   node scripts/renew-drive-backup-token.mjs
  *   GDRIVE_CLIENT_ID=… GDRIVE_CLIENT_SECRET=… node scripts/renew-drive-backup-token.mjs   # new OAuth client
+ *   node scripts/renew-drive-backup-token.mjs --web-client ~/Downloads/client_secret_….json
+ *     stores the "Web application" client that the backup screen in the app
+ *     uses to renew access itself (Renew Google Drive Access); no sign-in.
+ *
+ * The stored parameter: client_id / client_secret / refresh_token (the pair
+ * in use), desktop_client_id / desktop_client_secret (this script's client)
+ * and web_client_id / web_client_secret (the app's).
  *
  * The OAuth client must accept a loopback redirect: a "Desktop app" client
  * does so on any port; a "Web application" client needs
@@ -45,14 +52,40 @@ const template = readFileSync(new URL("../backend/template.yaml", import.meta.ur
 const FOLDER_ID = template.match(/GDRIVE_BACKUP_FOLDER_ID:\s*"([^"]+)"/)?.[1];
 if (!FOLDER_ID) throw new Error("GDRIVE_BACKUP_FOLDER_ID not found in backend/template.yaml");
 
-async function currentClient() {
+async function stored() {
+  const res = await ssm.send(new GetParameterCommand({ Name: PARAM, WithDecryption: true }));
+  return JSON.parse(res.Parameter.Value);
+}
+
+/** The desktop (loopback) client: from the environment, else the stored one. */
+function desktopClient(creds) {
   if (process.env.GDRIVE_CLIENT_ID && process.env.GDRIVE_CLIENT_SECRET) {
     return { client_id: process.env.GDRIVE_CLIENT_ID, client_secret: process.env.GDRIVE_CLIENT_SECRET };
   }
-  const res = await ssm.send(new GetParameterCommand({ Name: PARAM, WithDecryption: true }));
-  const { client_id, client_secret } = JSON.parse(res.Parameter.Value);
+  const client_id = creds.desktop_client_id ?? creds.client_id;
+  const client_secret = creds.desktop_client_secret ?? creds.client_secret;
   if (!client_id || !client_secret) throw new Error(`${PARAM} has no client_id / client_secret`);
   return { client_id, client_secret };
+}
+
+/** --web-client <file>: store the app's web client; the token in use is kept. */
+async function storeWebClient(file) {
+  const json = JSON.parse(readFileSync(file, "utf8"));
+  const web = json.web;
+  if (!web?.client_id || !web?.client_secret) throw new Error(`${file} is not a "Web application" client (no "web" section).`);
+  if (!web.redirect_uris?.some(u => u.endsWith("/drive-auth.html"))) {
+    console.warn("Warning: none of its redirect URIs ends in /drive-auth.html; add https://d34ylrmixnmvem.cloudfront.net/drive-auth.html in Google Cloud Console.");
+  }
+  const creds = await stored();
+  const next = {
+    ...creds,
+    desktop_client_id: creds.desktop_client_id ?? creds.client_id,
+    desktop_client_secret: creds.desktop_client_secret ?? creds.client_secret,
+    web_client_id: web.client_id,
+    web_client_secret: web.client_secret,
+  };
+  await ssm.send(new PutParameterCommand({ Name: PARAM, Type: "SecureString", Overwrite: true, Value: JSON.stringify(next) }));
+  console.log(`Stored the web client in ${PARAM}. The backup screen can now renew Google Drive access itself.`);
 }
 
 /** Waits for Google's redirect and returns the authorization code. */
@@ -79,7 +112,13 @@ function waitForCode(state) {
 }
 
 async function main() {
-  const { client_id, client_secret } = await currentClient();
+  const webFlag = process.argv.indexOf("--web-client");
+  if (webFlag !== -1) {
+    if (!process.argv[webFlag + 1]) throw new Error("--web-client needs the downloaded client JSON file");
+    return storeWebClient(process.argv[webFlag + 1]);
+  }
+  const creds = await stored().catch(() => ({}));
+  const { client_id, client_secret } = desktopClient(creds);
   const state = randomBytes(16).toString("hex");
   const auth = new URL("https://accounts.google.com/o/oauth2/v2/auth");
   auth.search = new URLSearchParams({
@@ -111,7 +150,11 @@ async function main() {
 
   await ssm.send(new PutParameterCommand({
     Name: PARAM, Type: "SecureString", Overwrite: true,
-    Value: JSON.stringify({ client_id, client_secret, refresh_token: tokens.refresh_token }),
+    Value: JSON.stringify({
+      ...creds,
+      desktop_client_id: client_id, desktop_client_secret: client_secret,
+      client_id, client_secret, refresh_token: tokens.refresh_token,
+    }),
   }));
   console.log(`Saved a new refresh token to ${PARAM}. It can open the backup folder "${folder.name}".`);
   console.log("Now run Admin → Back Up All Tables.");

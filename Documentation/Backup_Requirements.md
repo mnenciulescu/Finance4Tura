@@ -184,3 +184,29 @@ Files already uploaded stay in Drive whatever happens later.
 - Choosing which tables to back up
 - Encrypting the CSVs
 - Retention or clean-up of old folders
+
+
+## Renewing Google Drive access from the app
+
+The OAuth app stays in **Testing** mode, so a refresh token lasts 7 days.
+
+- `GET /admin/backup/preview` also returns `drive: { ok, expired, message, authClientId }`.
+- When `ok` is false, the sheet shows why and, if a web client is configured
+  (`authClientId`), **Renew Google Drive Access**: the page goes to Google's
+  consent screen (`access_type=offline`, `prompt=consent`, scope `drive`,
+  random `state` kept in localStorage `driveAuth.pending`).
+- Google redirects to `/drive-auth.html` (static, excluded from the service
+  worker's navigation fallback). It stores `{ code, state, error }` in
+  `driveAuth.result` and returns to the page that started it.
+- Admin reads the answer (state must match, at most 10 minutes old), reopens
+  the sheet and sends the code once to `POST /admin/backup/authorize`.
+- The server accepts only the redirect URIs in `DRIVE_AUTH_REDIRECTS`,
+  exchanges the code with the **web** client, requires a refresh token and the
+  Drive scope, checks the backup folder is visible, and only then writes SSM
+  (`client_id`/`client_secret` = the web client, `refresh_token`; the
+  script's `desktop_*` and the `web_*` fields are kept).
+
+One-time setup: a **Web application** OAuth client in the same Google Cloud
+project with the redirect URI `https://d34ylrmixnmvem.cloudfront.net/drive-auth.html`
+(plus `http://localhost:5173/drive-auth.html` for local use), stored with
+`node scripts/renew-drive-backup-token.mjs --web-client <downloaded JSON>`.

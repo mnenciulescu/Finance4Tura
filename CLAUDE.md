@@ -72,9 +72,10 @@ aws cloudfront create-invalidation --distribution-id E1O9C9K6CO439 --paths "/*" 
   in the cloud tables, for all users. Live; run after bulk income changes.
 - `scripts/renew-drive-backup-token.mjs` — renews the Google Drive refresh
   token of Admin → Back Up All Tables (browser sign-in, checks the backup
-  folder, then writes `/finance4tura/gdrive-oauth2`). Run when the backup says
-  Drive access expired. The Google OAuth app must be **In production**, or
-  tokens expire after 7 days.
+  folder, then writes `/finance4tura/gdrive-oauth2`). `--web-client <file>`
+  stores the Web client the backup screen renews with. The Google OAuth app
+  stays in **Testing** (owner's choice), so tokens last 7 days: renew from the
+  backup screen, or with this script.
   (The DynamoDB Local seed / table scripts were deleted; see git history.)
 
 ## Architecture
@@ -536,7 +537,10 @@ Pushed from the Account sheet.
   supported currency) + **Update FX Rates**; **Portfolio v2 AI** (write-only
   Anthropic API key; model picker Opus 5.5 · Sonnet 5.5 · Haiku 5.5, saved on pick;
   searches per asset; agent on/off); **Back Up All Tables** (preview → per-table progress → Drive
-  link); Users (email, counts, Admin/Disabled badges) → user sheet: admin role
+  link; when Drive access has expired — the Google OAuth app stays in Testing, so
+  tokens last 7 days — the sheet offers **Renew Google Drive Access**: Google's
+  consent screen → `public/drive-auth.html` → back to Admin, which sends the code
+  to `POST /admin/backup/authorize`; `admin/driveAuth.ts`); Users (email, counts, Admin/Disabled badges) → user sheet: admin role
   toggle (not for yourself), **Delete User and All Data** after re-entering
   your password.
 
@@ -715,9 +719,10 @@ GET    /admin/users                         # admin — Cognito users + record c
 PUT    /admin/users/{username}/role         # admin — add/remove the admin group
 DELETE /admin/users/{username}              # admin
 
-GET    /admin/backup/preview                # admin — table item counts
+GET    /admin/backup/preview                # admin — table item counts + drive { ok, expired, authClientId }
 POST   /admin/backup/prepare                # admin — create the dated Drive folder
 POST   /admin/backup/run-table              # admin — export one table to CSV in it
+POST   /admin/backup/authorize              # admin — { code, redirectUri } renews the Drive refresh token (web client)
 ```
 
 ## Testing
@@ -735,15 +740,15 @@ cd backend && node --test src/**/*.test.mjs
 ### Test coverage
 | Scope | Files | Tests |
 |---|---|---|
-| Frontend logic | `expandDates`, `incomeMapping`, `entryValidation` (date limits, Ends, required fields), `statistics`, `YearContext`, `parseAmount`, `split`, `theme`, `navigation` | 104 incl. guards and request limits |
+| Frontend logic | `expandDates`, `incomeMapping`, `entryValidation` (date limits, Ends, required fields), `driveAuth`, `statistics`, `YearContext`, `parseAmount`, `split`, `theme`, `navigation` | 110 incl. guards and request limits |
 | Frontend guards | `guards.test.ts` — colour/radius/shadow/type tokens, 16 px controls, one 430 px column, pinch zoom | (in the row above) |
 | Frontend UI library | `ui/ui.test.tsx` — sheets, discard prompt, overlay stack + system back, remount while opening, alerts, swipe two-step, PrivateValue, controls, toasts | 23 |
-| Frontend screens | Today (10), split slots on Today + Split (29), Budget (13), forms (8), Stats (6), Invest — Portfolio v2 on the phone (7), Library (6), HQ (6), shell (7), Settings/Admin/Login (8) | 99 |
+| Frontend screens | Today (10), split slots on Today + Split (29), Budget (13), forms (8), Stats (6), Invest — Portfolio v2 on the phone (7), Library (6), HQ (6), shell (7), Settings/Admin/Login (11) | 102 |
 | One-Page | `features/one-page/onePage.test.tsx` — blocks, Budget paging and periods, URL state, deep links, masked holdings, income privacy, shortcuts, theme switch, desktop dialog and hover actions | 13 |
 | Portfolio v2 | `features/portfolio-v2/portfolioV2.test.tsx` — ranges, carried-forward series, per-platform summary, imported history (archived lines end), masked block, platform expand, run dialog statuses, usage and ≈ cost, Retry, Look Up All, failed poll | 10 |
 | Cross-platform (Playwright) | back navigation, discard prompt, iOS-only edge swipe, long-press menu, hold-to-reveal, comma decimals, no overflow at 360/393/430 px × 2 themes, Invest eye + stacked run dialog at 360 px — on both profiles | 28 |
 | One-Page (Playwright) | `e2e/onepage.spec.ts` on desktop Chrome (1440) and desktop WebKit (1280): 4/3/2/1 columns, block order (no old Investments blocks) and the double-width Portfolio v2, independent column scroll, no overflow at 1024–1920 px × 2 themes, Back closes dialogs, dirty-form Escape, hover two-step delete, right-click menu, account menu navigation, holdings eye flag (mouse and Space), shortcuts, cross-links, Portfolio v2 (masking, range, expand, run progress), closing the expense dialog after a direct open never leaves the app | 44 |
-| Backend handlers | `validation` (date limits: 18 months ahead, Romanian today, edits), `amountValidation`, `adminBackup` (all stack tables + IAM, CSV, admin check, pagination, Drive folder/upload, expired token) | 42 |
+| Backend handlers | `validation` (date limits: 18 months ahead, Romanian today, edits), `amountValidation`, `adminBackup` (all stack tables + IAM, CSV, admin check, pagination, Drive folder/upload, expired token, renewal) | 47 |
 | Backend lib | `expandDates`, `resolveIncome`, `entryDates` (series-end plan, applying it to expenses and incomes with a fake DynamoDB) | 32 |
 | Backend Portfolio v2 | `portfolioV2.test.mjs` — per-model request options (Haiku), FX matrix, asset validation, ISIN, agent-result checks, new-data rule, same-day replacement, values, Totals, run summary, agent loop with a mocked SDK (budget, past sources, deeper pass), stale prices, imported history kept by same-day replacement, run queue, page cap and low effort, pre-check | 29 |
 

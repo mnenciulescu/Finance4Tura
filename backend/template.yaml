@@ -920,6 +920,7 @@ Resources:
       Environment:
         Variables:
           GDRIVE_BACKUP_FOLDER_ID: "1S2l4rocr1YTgwS58OQZfl7IJyI0kvhUl"
+          DRIVE_AUTH_REDIRECTS: "https://d34ylrmixnmvem.cloudfront.net/drive-auth.html,http://localhost:5173/drive-auth.html"
       Policies:
         - Statement:
             - Effect: Allow
@@ -939,7 +940,9 @@ Resources:
                 - !Sub "arn:aws:dynamodb:${AWS::Region}:${AWS::AccountId}:table/PortfolioV2_Snapshots"
                 - !Sub "arn:aws:dynamodb:${AWS::Region}:${AWS::AccountId}:table/PortfolioV2_Runs"
             - Effect: Allow
-              Action: ssm:GetParameter
+              Action:
+                - ssm:GetParameter
+                - ssm:PutParameter
               Resource: !Sub "arn:aws:ssm:eu-central-1:${AWS::AccountId}:parameter/finance4tura/gdrive-oauth2"
       Events:
         AdminBackupPreview:
@@ -959,6 +962,12 @@ Resources:
           Properties:
             RestApiId: !Ref Api
             Path: /admin/backup/run-table
+            Method: POST
+        AdminBackupAuthorize:
+          Type: Api
+          Properties:
+            RestApiId: !Ref Api
+            Path: /admin/backup/authorize
             Method: POST
 
 Outputs:

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { takeDriveAuthResult, type DriveAuthResult } from "./driveAuth";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Screen } from "../../../app/Screen";
 import { useAccountBack } from "../../../app/useAccountBack";
@@ -32,7 +33,9 @@ export default function Admin() {
   const { settings, saveSettings } = useAppSettings();
   const fx = useFxRates();
   const [savingKey, setSavingKey] = useState<string | null>(null);
-  const [backupOpen, setBackupOpen] = useState(false);
+  // Back from Google's consent screen (backup renewal): reopen the backup sheet with the answer.
+  const [driveAuth, setDriveAuth] = useState<DriveAuthResult | null>(() => takeDriveAuthResult());
+  const [backupOpen, setBackupOpen] = useState(driveAuth !== null);
   const [detail, setDetail] = useState<AdminUser | null>(null);
 
   const users = useQuery({
@@ -147,7 +150,7 @@ export default function Admin() {
         )}
       </ListSection>
 
-      <BackupSheet isOpen={backupOpen} onClose={() => setBackupOpen(false)} />
+      <BackupSheet isOpen={backupOpen} onClose={() => { setBackupOpen(false); setDriveAuth(null); }} resume={driveAuth} />
       <UserSheet user={detail} selfName={user?.username} onClose={() => setDetail(null)} />
     </Screen>
   );

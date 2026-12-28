@@ -55,6 +55,8 @@ export default defineConfig({
         // Inter subsets other than Latin load on demand (unicode-range).
         globIgnores: ['splash/**', '**/inter-{cyrillic,cyrillic-ext,greek,greek-ext,vietnamese}-*.woff2'],
         navigateFallback: '/index.html',
+        // Google's answer to the backup's Drive renewal must reach the real page.
+        navigateFallbackDenylist: [/^\/drive-auth\.html/],
         runtimeCaching: [
           {
             // Admin endpoints — never cache.
