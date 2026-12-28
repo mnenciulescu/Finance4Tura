@@ -27,8 +27,8 @@
  * http://127.0.0.1:8085/ in its Authorized redirect URIs (PORT=… to change).
  *
  * Refresh tokens of an OAuth app whose consent screen is in "Testing" status
- * expire after 7 days: publish the app ("In production") in Google Cloud
- * Console → Google Auth Platform → Audience before running this.
+ * expire after 7 days. The app stays in Testing (owner's choice): renew from
+ * the backup screen (Renew Google Drive Access) or with this script.
  */
 
 import http from "node:http";

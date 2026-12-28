@@ -87,7 +87,7 @@ All 13 tables in the `finance4tura-backend` stack (the `TABLES` list in `adminBa
 
 Adding a table to the stack means adding it to `TABLES` **and** to the function's `dynamodb:Scan` policy in `template.yaml`; `adminBackup.test.mjs` fails until both match the stack's tables.
 
-If Google rejects the refresh token (`invalid_grant` — revoked, or expired: tokens of an OAuth app in *Testing* status last 7 days), the backup stops with "Google Drive access has expired or was revoked". Renew it with `node scripts/renew-drive-backup-token.mjs` (browser sign-in with the account that owns the folder; it checks the folder before writing `/finance4tura/gdrive-oauth2`). The Lambda re-reads SSM after a failure. Keep the OAuth app **In production** (Google Cloud Console → Google Auth Platform → Audience) so tokens don't expire weekly.
+If Google rejects the refresh token (`invalid_grant` — revoked, or expired: tokens of an OAuth app in *Testing* status last 7 days), the backup stops with "Google Drive access has expired or was revoked". Renew it with `node scripts/renew-drive-backup-token.mjs` (browser sign-in with the account that owns the folder; it checks the folder before writing `/finance4tura/gdrive-oauth2`). The Lambda re-reads SSM after a failure. The OAuth app stays in **Testing** (owner's choice), so renew weekly: from the backup screen (see *Renewing Google Drive access from the app*) or with the script.
 
 ---
 
@@ -153,7 +153,7 @@ On failure it still returns 200, with `"ok": false` and an `"error"` message.
 - SAM function: `AdminBackupFunction`
   - Runtime `nodejs22.x` (global), timeout **300 s**, memory **512 MB**
   - Environment: `GDRIVE_BACKUP_FOLDER_ID`
-  - IAM: `dynamodb:Scan` on the 13 tables (a test checks the list against `template.yaml`); `ssm:GetParameter` on `/finance4tura/gdrive-oauth2`
+  - IAM: `dynamodb:Scan` on the 13 tables (a test checks the list against `template.yaml`); `ssm:GetParameter` and `ssm:PutParameter` on `/finance4tura/gdrive-oauth2`
 
 ## Frontend
 
