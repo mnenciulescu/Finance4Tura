@@ -65,7 +65,7 @@ test("tab switches replace history: back from Library returns to Today", async (
   await expect(page).toHaveURL(/\/$/);
 });
 
-test("Yearly Log tab: latest year, previous three on demand, fits five tabs", async ({ page }) => {
+test("Yearly Log tab: latest year, earlier years three at a time, fits five tabs", async ({ page }) => {
   await ready(page, "/");
   await page.getByRole("button", { name: "Yearly Log", exact: true }).click();
   await expect(page).toHaveURL(/\/yearly-log$/);
@@ -73,9 +73,14 @@ test("Yearly Log tab: latest year, previous three on demand, fits five tabs", as
   const years = () => page.locator("[data-year]").evaluateAll(els => els.map(el => Number(el.getAttribute("data-year"))));
   await expect(page.locator("[data-year]")).toHaveCount(1);
   expect(await years()).toEqual([year]);
-  await page.getByRole("button", { name: /Show Previous 3 Years/ }).click();
+  await page.getByRole("button", { name: /Show 3 More Years/ }).click();
   expect(await years()).toEqual([year, year - 1, year - 2, year - 3]);
-  await page.getByRole("button", { name: /Hide Previous 3 Years/ }).click();
+  await page.getByRole("button", { name: /Show 3 More Years/ }).click();
+  expect(await years()).toEqual([year, year - 1, year - 2, year - 3, year - 4]);
+  await expect(page.getByRole("button", { name: /Show 3 More Years/ })).toHaveCount(0);
+  await page.getByRole("button", { name: /Hide 3 Years/ }).click();
+  expect(await years()).toEqual([year, year - 1, year - 2, year - 3]);
+  await page.getByRole("button", { name: /Hide 3 Years/ }).click();
   expect(await years()).toEqual([year]);
   // Five tab labels on one line, inside the bar.
   const nav = page.getByRole("navigation", { name: "Main" });

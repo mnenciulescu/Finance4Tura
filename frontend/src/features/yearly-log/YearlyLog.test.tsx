@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterAll } from "vitest";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { renderApp } from "../../test/utils";
-import { categoriesOf, defaultYear, previousLabel, validateForm, visibleGroups } from "./yearlyLogMath";
+import { categoriesOf, defaultYear, hasOlder, rangeLabel, showLess, showMore, validateForm, visibleGroups } from "./yearlyLogMath";
 
 vi.setSystemTime(new Date("2026-12-28T10:00:00Z"));
 afterAll(() => vi.useRealTimers());
@@ -38,18 +38,34 @@ describe("yearlyLogMath", () => {
     expect(defaultYear([], new Date("2027-01-02"))).toBe(2027);
   });
 
-  it("adds the previous three calendar years that have entries, categories A–Z", () => {
-    const groups = visibleGroups(ENTRIES, 2026, true);
+  it("shows the latest year plus `back` earlier calendar years that have entries, categories A–Z", () => {
+    const groups = visibleGroups(ENTRIES, 2026, 3);
     expect(groups.map(g => g.year)).toEqual([2026, 2025, 2024, 2023]);
     expect(groups[0].entries.map(x => x.category)).toEqual(["Finance", "Home", "Personal"]);
-    expect(visibleGroups(ENTRIES, 2026, false).map(g => g.year)).toEqual([2026]);
-    expect(visibleGroups(ENTRIES, 2025, true).map(g => g.year)).toEqual([2025, 2024, 2023, 2022]);
-    expect(previousLabel(2026)).toBe("2025–2023");
+    expect(visibleGroups(ENTRIES, 2026, 0).map(g => g.year)).toEqual([2026]);
+    expect(visibleGroups(ENTRIES, 2026, 6).map(g => g.year)).toEqual([2026, 2025, 2024, 2023, 2022]);
+    expect(rangeLabel(2025, 2023)).toBe("2025–2023");
+  });
+
+  it("steps three years at a time, both ways, until nothing older is left", () => {
+    expect(showMore(ENTRIES, 2026, 0)).toBe(3);
+    expect(showMore(ENTRIES, 2026, 3)).toBe(6);
+    expect(hasOlder(ENTRIES, 2026, 3)).toBe(true);
+    expect(hasOlder(ENTRIES, 2026, 6)).toBe(false);
+    expect(showLess(ENTRIES, 2026, 6)).toBe(3);
+    expect(showLess(ENTRIES, 2026, 3)).toBe(0);
+  });
+
+  it("skips blocks of three years without entries, both ways", () => {
+    const gap = [e("x", 2026, "Home"), e("y", 2018, "Home")];
+    expect(showMore(gap, 2026, 0)).toBe(9);
+    expect(visibleGroups(gap, 2026, 9).map(g => g.year)).toEqual([2026, 2018]);
+    expect(showLess(gap, 2026, 9)).toBe(0);
   });
 
   it("narrows every year to one category (any case)", () => {
-    const groups = visibleGroups(ENTRIES, 2026, true, "home");
-    expect(groups.map(g => [g.year, g.entries.map(x => x.entryId)])).toEqual([[2026, ["c"]], [2024, ["f"]]]);
+    const groups = visibleGroups(ENTRIES, 2026, 6, "home");
+    expect(groups.map(g => [g.year, g.entries.map(x => x.entryId)])).toEqual([[2026, ["c"]], [2024, ["f"]], [2022, ["h"]]]);
     expect(categoriesOf(ENTRIES)).toEqual(["Finance", "Home", "Personal", "Vacations"]);
   });
 
@@ -63,18 +79,28 @@ describe("yearlyLogMath", () => {
 });
 
 describe("Yearly Log screen", () => {
-  it("shows the latest year; toggles the previous three years", async () => {
+  it("shows the latest year; reveals and hides earlier years three at a time", async () => {
     renderApp(<YearlyLogScreen />);
     await screen.findByText("5 years · 7 entries");
     expect(shownYears()).toEqual(["2026"]);
     expect(screen.getByText(/Savings 1,000 EUR/)).toBeInTheDocument();
     expect(screen.getByText("No details yet.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Hide 3 Years/ })).toBeNull();
 
-    fireEvent.click(screen.getByRole("button", { name: /Show Previous 3 Years/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Show 3 More Years 2025–2023" }));
     expect(shownYears()).toEqual(["2026", "2025", "2024", "2023"]);
     expect(screen.queryByText("Roof repair")).toBeNull();
 
-    fireEvent.click(screen.getByRole("button", { name: /Hide Previous 3 Years/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Show 3 More Years 2022–2020" }));
+    expect(shownYears()).toEqual(["2026", "2025", "2024", "2023", "2022"]);
+    expect(screen.getByText("Roof repair")).toBeInTheDocument();
+    // Nothing older: no more Show; Hide All appears beside Hide.
+    expect(screen.queryByRole("button", { name: /Show 3 More Years/ })).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Hide 3 Years 2022–2020" }));
+    expect(shownYears()).toEqual(["2026", "2025", "2024", "2023"]);
+    fireEvent.click(screen.getByRole("button", { name: "Show 3 More Years 2022–2020" }));
+    fireEvent.click(screen.getByRole("button", { name: "Hide All Earlier Years" }));
     expect(shownYears()).toEqual(["2026"]);
   });
 

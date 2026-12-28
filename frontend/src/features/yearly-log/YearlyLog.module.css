@@ -66,10 +66,8 @@
 }
 .toggleRow {
   display: flex;
-  justify-content: center;
-}
-.toggleRow > button {
-  flex: 1;
+  flex-direction: column;
+  gap: var(--space-2);
 }
 .toggleYears {
   font-size: var(--fs-caption1);

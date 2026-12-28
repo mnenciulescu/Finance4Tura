@@ -1,7 +1,6 @@
-import { useMemo } from "react";
 import { ActionSheet, Button, ContextMenu, EmptyState, PullDownMenu, SwipeActions } from "../../ui";
 import type { YearlyLogEntry } from "../../types";
-import { categoryKey, PREVIOUS_YEARS, previousLabel } from "./yearlyLogMath";
+import { rangeLabel, showLess, showMore, STEP_YEARS } from "./yearlyLogMath";
 import type { YearlyLogViewState } from "./useYearlyLogView";
 import { EntrySheet } from "./EntrySheet";
 import s from "./YearlyLog.module.css";
@@ -23,11 +22,10 @@ export function YearlyLogMenus({ view }: { view: YearlyLogViewState }) {
 
 /** Year sections, the previous-years toggle, the form and the delete prompt. */
 export function YearlyLogBody({ view, inset }: { view: YearlyLogViewState; inset?: boolean }) {
-  const { entries, groups, latest, showPrevious, setShowPrevious, category } = view;
-  const hasPrevious = useMemo(
-    () => entries.some(e => e.year < latest && e.year >= latest - PREVIOUS_YEARS && (!category || categoryKey(e.category) === categoryKey(category))),
-    [entries, latest, category],
-  );
+  const { entries, groups, latest, back, canShowMore, category } = view;
+  // The years the next "Show" adds and the next "Hide" removes.
+  const nextBack = showMore(entries, latest, back, category);
+  const prevBack = showLess(entries, latest, back, category);
 
   if (entries.length === 0) {
     return (
@@ -70,13 +68,20 @@ export function YearlyLogBody({ view, inset }: { view: YearlyLogViewState; inset
       ))}
 
       <div className={s.toggleRow}>
-        {hasPrevious || showPrevious ? (
-          <Button variant="gray" size="medium" icon={showPrevious ? "chevronUp" : "chevronDown"} onClick={() => setShowPrevious(!showPrevious)}>
-            {showPrevious ? "Hide" : "Show"} Previous {PREVIOUS_YEARS} Years <span className={s.toggleYears}>{previousLabel(latest)}</span>
+        {back > 0 && (
+          <Button variant="gray" size="medium" icon="chevronUp" onClick={view.less}>
+            Hide {STEP_YEARS} Years <span className={s.toggleYears}>{rangeLabel(latest - prevBack - 1, latest - back)}</span>
           </Button>
-        ) : (
-          <p className={s.none}>No entries in {previousLabel(latest)}.</p>
         )}
+        {canShowMore && (
+          <Button variant="gray" size="medium" icon="chevronDown" onClick={view.more}>
+            Show {STEP_YEARS} More Years <span className={s.toggleYears}>{rangeLabel(latest - back - 1, latest - nextBack)}</span>
+          </Button>
+        )}
+        {back > STEP_YEARS && (
+          <Button variant="plain" size="medium" onClick={view.hideAll}>Hide All Earlier Years</Button>
+        )}
+        {!canShowMore && back === 0 && <p className={s.none}>No entries before {latest}.</p>}
       </div>
       <Dialogs view={view} />
     </div>

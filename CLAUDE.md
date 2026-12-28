@@ -388,8 +388,11 @@ evolves (home, finance, vacations…).
 - An entry = **year**, **category**, **details** (multi-line free text). One
   entry per year + category (case-insensitive; the server answers 409, the
   form says so first).
-- Opens on the **newest year with data**; **Show / Hide Previous 3 Years**
-  adds the three calendar years before it (those with entries). Nav bar: a
+- Opens on the **newest year with data**; **Show 3 More Years** adds the next
+  three earlier calendar years each press (years without entries are not
+  shown; empty blocks of three are skipped), **Hide 3 Years** undoes the last
+  step, **Hide All Earlier Years** once more than three are shown
+  (`showMore` / `showLess` in `yearlyLogMath.ts`). Nav bar: a
   **year menu** (years with data plus the current year) to move the latest
   year shown, a **category filter** (follow one category across years) and **+**.
 - Cards: category and details; tap edits, swipe / long-press Edit · Delete.
@@ -437,7 +440,7 @@ Route `/one-page` — `features/one-page/`. Spec and implementation notes:
   Split (In progress / Settled tabs, same slots and settle prompt);
   three statistics blocks — **Budget Statistics**
   (tabs Budget, Priorities with a per-month table, ★ Special), **HQ Statistics**
-  (water charts), **Yearly Log** (the phone screen in a block: year menu, category filter, previous-years toggle), **Library Statistics** (per-person 12-month chart following
+  (water charts), **Yearly Log** (the phone screen in a block: year menu, category filter, earlier years three at a time), **Library Statistics** (per-person 12-month chart following
   the Library filters); Library (search, Filter, a tab per person); HQ (a tab per location,
   no Overview, opening on Mosoaia — `defaultLocation` in `hq/hqMath.ts`, also
   used by HQ Statistics; entries inline with auto-save; ⚙ opens HQ Settings as a
@@ -777,7 +780,7 @@ cd backend && node --test src/**/*.test.mjs
 | Frontend logic | `expandDates` (month-end day kept), `entryYear`, `incomeMapping`, `entryValidation` (date limits, Ends, required fields), `driveAuth`, `statistics`, `YearContext`, `parseAmount`, `split`, `theme`, `navigation` | 114 incl. guards and request limits |
 | Frontend guards | `guards.test.ts` — colour/radius/shadow/type tokens, 16 px controls, one 430 px column, pinch zoom | (in the row above) |
 | Frontend UI library | `ui/ui.test.tsx` — sheets, discard prompt, overlay stack + system back, remount while opening, alerts, swipe two-step, PrivateValue, controls, toasts | 23 |
-| Frontend screens | Today (10), split slots on Today + Split (29), Budget (13), forms (8), Stats (6), Invest — Portfolio v2 on the phone (7), Library (6), HQ (6), Yearly Log (8), shell (7), Settings/Admin/Login (11) | 102 |
+| Frontend screens | Today (10), split slots on Today + Split (29), Budget (13), forms (8), Stats (6), Invest — Portfolio v2 on the phone (7), Library (6), HQ (6), Yearly Log (10), shell (7), Settings/Admin/Login (11) | 102 |
 | One-Page | `features/one-page/onePage.test.tsx` — blocks, Budget paging and periods, URL state, deep links, masked holdings, income privacy, shortcuts, theme switch, desktop dialog and hover actions | 13 |
 | Portfolio v2 | `features/portfolio-v2/portfolioV2.test.tsx` — ranges, carried-forward series, per-platform summary, imported history (archived lines end), masked block, platform expand, run dialog statuses, usage and ≈ cost, Retry, Look Up All, failed poll | 10 |
 | Cross-platform (Playwright) | back navigation, discard prompt, iOS-only edge swipe, long-press menu, hold-to-reveal, comma decimals, no overflow at 360/393/430 px × 2 themes, Invest eye + stacked run dialog at 360 px — on both profiles | 28 |

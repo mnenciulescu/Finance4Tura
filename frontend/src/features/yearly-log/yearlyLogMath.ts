@@ -1,7 +1,7 @@
 import type { YearlyLogEntry } from "../../types";
 
-/** How many years before the latest one "Show Previous Years" adds. */
-export const PREVIOUS_YEARS = 3;
+/** How many years each "Show 3 More Years" adds (and "Hide 3 Years" removes). */
+export const STEP_YEARS = 3;
 export const MIN_YEAR = 1900;
 export const MAX_YEAR = 2100;
 export const ALL = "";
@@ -24,36 +24,53 @@ export function categoriesOf(entries: YearlyLogEntry[]): string[] {
 /** The year the screen opens on: the newest with data, else this year. */
 export const defaultYear = (entries: YearlyLogEntry[], today = new Date()) => yearsOf(entries)[0] ?? today.getFullYear();
 
-/** The previous years "Show Previous Years" reveals, newest first. */
-export const previousYears = (latest: number) => Array.from({ length: PREVIOUS_YEARS }, (_, i) => latest - 1 - i);
+const matches = (e: YearlyLogEntry, category: string) => !category || categoryKey(e.category) === categoryKey(category);
 
 export interface YearGroup { year: number; entries: YearlyLogEntry[] }
 
 /**
- * The year sections to show: `latest`, then (with `withPrevious`) the
- * previous three calendar years that have entries. `category` narrows every
- * year to one category, to follow how it changed.
+ * The year sections to show: `latest`, then the `back` calendar years before
+ * it that have entries. `category` narrows every year to one category, to
+ * follow how it changed.
  */
-export function visibleGroups(entries: YearlyLogEntry[], latest: number, withPrevious: boolean, category = ALL): YearGroup[] {
-  const wanted = categoryKey(category);
+export function visibleGroups(entries: YearlyLogEntry[], latest: number, back: number, category = ALL): YearGroup[] {
   const pick = (year: number) => entries
-    .filter(e => e.year === year && (!wanted || categoryKey(e.category) === wanted))
+    .filter(e => e.year === year && matches(e, category))
     .sort((a, b) => a.category.localeCompare(b.category));
   const groups: YearGroup[] = [{ year: latest, entries: pick(latest) }];
-  if (withPrevious) {
-    for (const year of previousYears(latest)) {
-      const list = pick(year);
-      if (list.length) groups.push({ year, entries: list });
-    }
+  for (let year = latest - 1; year >= latest - back; year--) {
+    const list = pick(year);
+    if (list.length) groups.push({ year, entries: list });
   }
   return groups;
 }
 
-/** "2025–2023" for the toggle label. */
-export const previousLabel = (latest: number) => {
-  const ys = previousYears(latest);
-  return `${ys[0]}–${ys[ys.length - 1]}`;
-};
+/** Years before latest − back that still have entries (another "Show More" is useful). */
+export const hasOlder = (entries: YearlyLogEntry[], latest: number, back: number, category = ALL) =>
+  entries.some(e => e.year < latest - back && matches(e, category));
+
+const hasIn = (entries: YearlyLogEntry[], from: number, to: number, category: string) =>
+  entries.some(e => e.year <= from && e.year >= to && matches(e, category));
+
+/**
+ * The next `back` after "Show 3 More Years": three more calendar years,
+ * skipping blocks of three without entries so every press shows something.
+ */
+export function showMore(entries: YearlyLogEntry[], latest: number, back: number, category = ALL): number {
+  let next = back + STEP_YEARS;
+  while (!hasIn(entries, latest - back - 1, latest - next, category) && hasOlder(entries, latest, next, category)) next += STEP_YEARS;
+  return next;
+}
+
+/** The `back` after "Hide 3 Years": undoes the last step, skipping empty blocks. */
+export function showLess(entries: YearlyLogEntry[], latest: number, back: number, category = ALL): number {
+  let next = Math.max(0, back - STEP_YEARS);
+  while (next > 0 && !hasIn(entries, latest - next + STEP_YEARS - 1, latest - next, category)) next = Math.max(0, next - STEP_YEARS);
+  return next;
+}
+
+/** "2025–2023" for a block of years, newest first. */
+export const rangeLabel = (from: number, to: number) => (from === to ? String(from) : `${from}–${to}`);
 
 export interface EntryForm { year: string; category: string; details: string }
 
