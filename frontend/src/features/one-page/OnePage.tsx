@@ -22,6 +22,7 @@ import { PortfolioV2Block } from "./blocks/PortfolioV2Block";
 import { BudgetStatsBlock, HqStatsBlock, LibraryStatsBlock } from "./blocks/StatsBlocks";
 import { LibraryBlock } from "./blocks/LibraryBlock";
 import { HqBlock } from "./blocks/HqBlock";
+import { YearlyLogBlock } from "./blocks/YearlyLogBlock";
 import { OnePageContext, PERIOD_EVENT, SEARCH_EVENT, sendCommand, useColumns, type BlockId, type Columns } from "./state";
 import s from "./OnePage.module.css";
 
@@ -128,6 +129,7 @@ export default function OnePage() {
     portfolioV2: <PortfolioV2Block />,
     hqStats: <HqStatsBlock />,
     hq: <HqBlock />,
+    yearlyLog: <YearlyLogBlock />,
     libraryStats: <LibraryStatsBlock />,
     library: <LibraryBlock />,
   };
@@ -202,7 +204,7 @@ export default function OnePage() {
 type LayoutItem = BlockId[] | { top: BlockId[]; below: BlockId[][] };
 
 const COLUMN_1: BlockId[] = ["budget", "budgetStats"];
-const COLUMN_2: BlockId[] = ["hqStats"];
+const COLUMN_2: BlockId[] = ["hqStats", "yearlyLog"];
 const COLUMN_3: BlockId[] = ["hq"];
 const COLUMN_4: BlockId[] = ["split", "libraryStats", "library"];
 const WIDE: BlockId[] = ["portfolioV2"];

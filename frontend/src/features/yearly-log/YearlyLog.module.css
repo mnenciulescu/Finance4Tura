@@ -1,0 +1,88 @@
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+.inset {
+  padding: var(--space-2) var(--screen-margin) var(--space-4);
+}
+.year {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.yearTitle {
+  font-family: var(--font-rounded);
+  font-size: var(--fs-title2);
+  line-height: var(--lh-title2);
+  font-weight: 700;
+  color: var(--label);
+  padding: 0 var(--space-1);
+}
+.yearPrevious {
+  color: var(--label-secondary);
+}
+.yearCategory {
+  font-family: var(--font-sans);
+  font-size: var(--fs-subheadline);
+  font-weight: 500;
+  color: var(--label-secondary);
+}
+.card {
+  background: var(--bg-grouped-secondary);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-card);
+  overflow: hidden;
+}
+.cardInner {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  width: 100%;
+  padding: var(--space-3) var(--space-4);
+  background: var(--bg-grouped-secondary);
+  text-align: left;
+  color: var(--label);
+}
+.category {
+  font-size: var(--fs-headline);
+  line-height: var(--lh-headline);
+  font-weight: 600;
+}
+.details {
+  font-size: var(--fs-subheadline);
+  line-height: var(--lh-subheadline);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.empty,
+.none {
+  font-size: var(--fs-subheadline);
+  line-height: var(--lh-subheadline);
+  color: var(--label-tertiary);
+}
+.none {
+  padding: 0 var(--space-1);
+}
+.toggleRow {
+  display: flex;
+  justify-content: center;
+}
+.toggleRow > button {
+  flex: 1;
+}
+.toggleYears {
+  font-size: var(--fs-caption1);
+  color: var(--label-secondary);
+  margin-left: var(--space-1);
+}
+.inlineInput {
+  flex: 1;
+  min-width: 0;
+  min-height: var(--row-min);
+  border: none;
+  background: transparent;
+  outline: none;
+  color: var(--label);
+  font-size: var(--fs-control);
+}

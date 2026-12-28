@@ -7,8 +7,8 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 **4TURA Home** (repo and stack still named Finance4Tura) is a personal
 dashboard PWA. Its core is budgeting: incomes are received periodically, and
 expenses are mapped to the most recent income before their date. Around that
-sit Split Payments, Portfolio v2 (investments), Statistics, Books & Development and
-Headquarters (home-utility tracking), plus an admin area. **Portfolio v2**
+sit Split Payments, Portfolio v2 (investments), Statistics, Books & Development,
+Headquarters (home-utility tracking) and the Yearly Log, plus an admin area. **Portfolio v2**
 (One-Page block and the phone's Money → Invest) tracks asset prices looked up by an AI agent.
 
 **Current status**: live on AWS. Everything below describes what is deployed.
@@ -127,7 +127,7 @@ section describes what is implemented.
 | `theme/` | `tokens.css` (spacing, radii, type, motion, z), `themes.css` (the **only** stylesheet with raw colours: Light + Dark, primitives → semantic tokens), `base.css`, `themes.ts` (registry, migration), `ThemeProvider.tsx`, `domainColors.ts` (priority/platform/type/HTTP → `var(--…)`), `useChartTheme.ts` |
 | `ui/` | Component library, one CSS Module each: `Button`, `List`/`ListSection`/`ListRow`, `Sheet`/`FormSheet`, `ActionSheet`, `Alert`, `Menu` (`PullDownMenu`, `ContextMenu`), `SwipeActions`, `Segmented` (`SegmentedControl` = radiogroup, `SegmentedTabs` = tablist), `Toggle`, `Checkbox`, `Stepper`, `Fields`, `SearchField`, `Picker`, `Rating`, `DatePicker` (+ lazy `CalendarBody`), `Display` (`Widget`, `StatTile`, `Badge`, `ProgressBar`, `ProgressRing`, …), `Toast`, `PrivateValue`, `icons/Icon.tsx` |
 | `app/` | `AppShell`, `TabBar`, `Screen` (large-title nav bar), `AccountSheet`, `routes.tsx`, `navigation.ts`, `tabHistory.ts`, `overlays.ts`, `queryClient.ts`, `platform.ts`, `haptics.ts`, `install.ts`, `useKeyboardInset.ts`, `usePullToRefresh.tsx`, `UpdatePrompt.tsx`, `ErrorBoundary.tsx` |
-| `features/` | `today/`, `money/{budget,split,stats,invest,forms}/`, `library/`, `hq/`, `account/{settings,backstage,admin}/`, `auth/`, `one-page/`, `portfolio-v2/` |
+| `features/` | `today/`, `money/{budget,split,stats,invest,forms}/`, `library/`, `hq/`, `yearly-log/`, `account/{settings,backstage,admin}/`, `auth/`, `one-page/`, `portfolio-v2/` |
 | `data/` | `queries.ts` (reads + shared helpers), `mutations.ts` (writes for lazy screens), `hq.ts` |
 | `context/` | `AuthContext`, `AppSettingsContext`, `YearContext`, `PrivacyContext` |
 | `api/`, `utils/` | API modules (unchanged); `format`, `money`, `split`, `parseAmount` |
@@ -146,7 +146,7 @@ section describes what is implemented.
   `--app-max-w`; pinch zoom disabled.
 
 #### Navigation
-- **Tab bar**: **Today · Money · Library · HQ** (translucent material, filled
+- **Tab bar**: **Today · Money · Library · HQ · Yearly Log** (translucent material, filled
   icon when selected). Each tab remembers its last screen and scroll position;
   re-tapping the selected tab pops to its root (Money → Budget also jumps back
   to the current period).
@@ -170,7 +170,7 @@ section describes what is implemented.
 - **iPhone-only edge swipe** back on pushed screens (`/settings`, `/backstage`,
   `/admin`, `/hq/settings`); off on Android, whose system gesture uses the edge.
 - **Routes**: `/`, `/money[/split|/stats|/invest]`, `/library`, `/hq`,
-  `/hq/:locationId`, `/hq/settings`, `/settings`, `/backstage` (gated by
+  `/hq/:locationId`, `/hq/settings`, `/yearly-log`, `/settings`, `/backstage` (gated by
   `backstageEnabled`), `/admin` (username `nenciulescu`). Deep links
   `/money/expense/:id|new` and `/money/income/:id|new`, and the old
   `/add-expense`, `/add-income` (`?id=`, `?date=`) open the sheet over Budget.
@@ -180,7 +180,7 @@ section describes what is implemented.
 - Every screen except Today, every chart, the calendar, the forms, the
   Account sheet, Login and Motion's animation features are lazy-loaded;
   `scripts/check-bundle.mjs` keeps the first download ≤ 200 KB gzipped
-  (currently ~199 KB) and what One-Page adds ≤ 150 KB (currently ~102 KB).
+  (currently ~199.6 KB — almost no headroom) and what One-Page adds ≤ 150 KB (currently ~103 KB).
 
 #### Patterns
 - **Create / edit** = a `FormSheet` (Cancel · Title · Save/Add) over the
@@ -379,6 +379,25 @@ Routes `/hq`, `/hq/:locationId`, `/hq/settings` — `features/hq/`.
   templates exist) and templates (location fixed on edit, name, 1–30
   parameters with type, unit, reorder ↑↓, remove; deleting removes entries).
 
+### Yearly Log
+
+Route `/yearly-log` (fifth tab) — `features/yearly-log/`; backend
+`handlers/yearlyLog.mjs`, table `YearlyLog`. Tracks how important yearly data
+evolves (home, finance, vacations…).
+
+- An entry = **year**, **category**, **details** (multi-line free text). One
+  entry per year + category (case-insensitive; the server answers 409, the
+  form says so first).
+- Opens on the **newest year with data**; **Show / Hide Previous 3 Years**
+  adds the three calendar years before it (those with entries). Nav bar: a
+  **year menu** (years with data plus the current year) to move the latest
+  year shown, a **category filter** (follow one category across years) and **+**.
+- Cards: category and details; tap edits, swipe / long-press Edit · Delete.
+- `useYearlyLogView` holds the state shared by the screen and the One-Page block.
+- Initial data was loaded once from `resources/Yearly Log.xlsx` (gitignored,
+  not in the repo): rows merged per year + category with line breaks, the
+  sheet's fourth column appended after ` - `. There is no import route.
+
 ### One-Page (desktop dashboard)
 
 Route `/one-page` — `features/one-page/`. Spec and implementation notes:
@@ -388,11 +407,11 @@ Route `/one-page` — `features/one-page/`. Spec and implementation notes:
   Refresh, Light | Dark switch, account menu — no + or eye; adding and the
   income eye live in the blocks). As many columns as fit at 320 px each
   (`columnsFor` in `state.ts`): **four** from 1360 px — **Budget · Budget
-  Statistics** | **Portfolio v2** across columns 2–3, with **HQ Statistics**
-  under its left half and **HQ** under its right | **Split · Library
+  Statistics** | **Portfolio v2** across columns 2–3, with **HQ Statistics** and
+  **Yearly Log** under its left half and **HQ** under its right | **Split · Library
   Statistics · Library** — each column (and the 2–3 region as a whole)
   scrolling on its own (`LAYOUTS` in `OnePage.tsx`); **three** from 1024 px
-  (Portfolio v2 still spans 2–3: HQ Statistics + HQ under its left half, Split +
+  (Portfolio v2 still spans 2–3: HQ Statistics + Yearly Log + HQ under its left half, Split +
   Library under its right); two (Portfolio v2 across the top); one below (with a "made for larger screens"
   note). Blocks collapse from their title
   (`onePage.collapsed` in localStorage) and each has its own error boundary.
@@ -418,7 +437,7 @@ Route `/one-page` — `features/one-page/`. Spec and implementation notes:
   Split (In progress / Settled tabs, same slots and settle prompt);
   three statistics blocks — **Budget Statistics**
   (tabs Budget, Priorities with a per-month table, ★ Special), **HQ Statistics**
-  (water charts), **Library Statistics** (per-person 12-month chart following
+  (water charts), **Yearly Log** (the phone screen in a block: year menu, category filter, previous-years toggle), **Library Statistics** (per-person 12-month chart following
   the Library filters); Library (search, Filter, a tab per person); HQ (a tab per location,
   no Overview, opening on Mosoaia — `defaultLocation` in `hq/hqMath.ts`, also
   used by HQ Statistics; entries inline with auto-save; ⚙ opens HQ Settings as a
@@ -596,6 +615,9 @@ listed by Portfolio v2 (the only part of the old Investments module kept):
 **Books_and_Dev** table (PK: `bookId`):
 - `userId`, `name`, `source`, `type`, `author`, `title`, `dateCompleted` (YYYY-MM), `rating` (1–5 or null), `comments`, `createdAt`, `updatedAt`
 
+**YearlyLog** (PK: `entryId`): `userId`, `year` (number), `category`,
+`details` (multi-line text, ≤ 20,000 chars), `createdAt`, `updatedAt`. One per user + year + category.
+
 **HQ_Locations** (PK: `hqId`): `userId`, `name`, `address`, `order`, `createdAt`
 
 **HQ_Templates** (PK: `templateId`): `userId`, `hqId`, `name`,
@@ -702,6 +724,11 @@ POST   /headquarters/entries
 PUT    /headquarters/entries/{entryId}
 DELETE /headquarters/entries/{entryId}
 
+GET    /yearly-log                          # newest year first, then category
+POST   /yearly-log                          # { year, category, details } — 409 if the year has that category
+PUT    /yearly-log/{entryId}
+DELETE /yearly-log/{entryId}
+
 GET    /app-settings                        # public
 PUT    /app-settings                        # admin
 
@@ -750,13 +777,14 @@ cd backend && node --test src/**/*.test.mjs
 | Frontend logic | `expandDates` (month-end day kept), `entryYear`, `incomeMapping`, `entryValidation` (date limits, Ends, required fields), `driveAuth`, `statistics`, `YearContext`, `parseAmount`, `split`, `theme`, `navigation` | 114 incl. guards and request limits |
 | Frontend guards | `guards.test.ts` — colour/radius/shadow/type tokens, 16 px controls, one 430 px column, pinch zoom | (in the row above) |
 | Frontend UI library | `ui/ui.test.tsx` — sheets, discard prompt, overlay stack + system back, remount while opening, alerts, swipe two-step, PrivateValue, controls, toasts | 23 |
-| Frontend screens | Today (10), split slots on Today + Split (29), Budget (13), forms (8), Stats (6), Invest — Portfolio v2 on the phone (7), Library (6), HQ (6), shell (7), Settings/Admin/Login (11) | 102 |
+| Frontend screens | Today (10), split slots on Today + Split (29), Budget (13), forms (8), Stats (6), Invest — Portfolio v2 on the phone (7), Library (6), HQ (6), Yearly Log (8), shell (7), Settings/Admin/Login (11) | 102 |
 | One-Page | `features/one-page/onePage.test.tsx` — blocks, Budget paging and periods, URL state, deep links, masked holdings, income privacy, shortcuts, theme switch, desktop dialog and hover actions | 13 |
 | Portfolio v2 | `features/portfolio-v2/portfolioV2.test.tsx` — ranges, carried-forward series, per-platform summary, imported history (archived lines end), masked block, platform expand, run dialog statuses, usage and ≈ cost, Retry, Look Up All, failed poll | 10 |
 | Cross-platform (Playwright) | back navigation, discard prompt, iOS-only edge swipe, long-press menu, hold-to-reveal, comma decimals, no overflow at 360/393/430 px × 2 themes, Invest eye + stacked run dialog at 360 px — on both profiles | 28 |
 | One-Page (Playwright) | `e2e/onepage.spec.ts` on desktop Chrome (1440) and desktop WebKit (1280): 4/3/2/1 columns, block order (no old Investments blocks) and the double-width Portfolio v2, independent column scroll, no overflow at 1024–1920 px × 2 themes, Back closes dialogs, dirty-form Escape, hover two-step delete, right-click menu, account menu navigation, holdings eye flag (mouse and Space), shortcuts, cross-links, Portfolio v2 (masking, range, expand, run progress), closing the expense dialog after a direct open never leaves the app | 44 |
 | Backend handlers | `validation` (date limits: 18 months ahead, Romanian today, edits), `amountValidation`, `adminBackup` (all stack tables + IAM, CSV, admin check, pagination, Drive folder/upload, expired token, renewal) | 47 |
 | Backend lib | `expandDates`, `resolveIncome`, `entryDates` (series-end plan, applying it to expenses and incomes with a fake DynamoDB) | 33 |
+| Backend Yearly Log | `yearlyLog.test.mjs` — validation, sorting, CRUD with a fake table, one entry per year + category, other users' entries | 9 |
 | Backend Portfolio v2 | `portfolioV2.test.mjs` — per-model request options (Haiku), FX matrix, asset validation, ISIN, agent-result checks, new-data rule, same-day replacement, values, Totals, run summary, agent loop with a mocked SDK (budget, past sources, deeper pass), stale prices, imported history kept by same-day replacement, run queue, page cap and low effort, pre-check | 29 |
 
 Vitest page tests render with Testing Library inside `test/utils.tsx`
@@ -773,7 +801,7 @@ from invented fixtures, nothing reaches AWS. Time-dependent tests pin "today".
 | S3 bucket | `finance4tura-frontend` |
 | CloudFront | `E1O9C9K6CO439` (`d34ylrmixnmvem.cloudfront.net`) |
 | Cognito User Pool | `eu-central-1_CD7AdBFwQ` · Client: `2nh5dljhrg9mq7nsmdg7cef21v` · group `admin` |
-| DynamoDB tables | `Incomes`, `Expenses`, `InvestmentOperations`, `SplitPayments`, `Books_and_Dev`, `HQ_Locations`, `HQ_Templates`, `HQ_Entries`, `AppSettings`, `FxRates`, `PortfolioV2_Assets`, `PortfolioV2_Snapshots`, `PortfolioV2_Runs` |
+| DynamoDB tables | `Incomes`, `Expenses`, `InvestmentOperations`, `SplitPayments`, `Books_and_Dev`, `HQ_Locations`, `HQ_Templates`, `HQ_Entries`, `YearlyLog`, `AppSettings`, `FxRates`, `PortfolioV2_Assets`, `PortfolioV2_Snapshots`, `PortfolioV2_Runs` |
 | SSM parameters | `/finance4tura/gdrive-oauth2` — Google Drive OAuth2 client + refresh token for backups; `/finance4tura/anthropic-api-key` — SecureString, Portfolio v2 AI key (written from Admin only) |
 | Region | `eu-central-1` |
 
@@ -790,7 +818,7 @@ from invented fixtures, nothing reaches AWS. Time-dependent tests pin "today".
 | FX rates | Stored in `FxRates` DynamoDB table (base EUR), shared across all users; refreshed manually from Admin → FX Rates. No runtime online fetch or localStorage buffering |
 | One phone-width layout | Every PWA page is a centred 430 px column on any screen. The app is used as an installed PWA; one layout removes desktop/mobile divergence. Supports 360–430 px phones |
 | One-Page | A desktop dashboard at `/one-page`, not a second app: same login, cache, data hooks and forms. A layout context switches shared components to dialogs and hover actions. Phones never redirect to it |
-| Navigation | Four tabs — Today · Money · Library · HQ. Money's sections are a visible segmented control, not a hidden menu. Settings/Backstage/Admin live in the Account sheet. Overlays and tabs are mirrored in browser history so Android back behaves natively |
+| Navigation | Five tabs — Today · Money · Library · HQ · Yearly Log. Money's sections are a visible segmented control, not a hidden menu. Settings/Backstage/Admin live in the Account sheet. Overlays and tabs are mirrored in browser history so Android back behaves natively |
 | Split Payments | Card list; open entries expanded, settled collapsed; slot count pinned to the series; app calendar instead of native date fields; settling asks first; debounced coverage auto-save shared by Today and Split |
 | Statistics | Expenses-by-Priority chart removed and its data moved into the Free-amount tooltip; Special Expenses is an expandable block |
 | Investments | Portfolio v2 (AI-priced assets) replaced the manual Investments module everywhere (Money → Invest, One-Page, Today's Holdings); its snapshots table and API were deleted after the history was imported. Operations stay in `InvestmentOperations` |

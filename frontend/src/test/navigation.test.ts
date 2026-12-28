@@ -2,8 +2,8 @@ import { describe, it, expect } from "vitest";
 import { ACCOUNT_ITEMS, TABS, tabForPath, visibleItems } from "../app/navigation";
 
 describe("navigation config", () => {
-  it("has the four tabs in order", () => {
-    expect(TABS.map(t => t.label)).toEqual(["Today", "Money", "Library", "HQ"]);
+  it("has the five tabs in order", () => {
+    expect(TABS.map(t => t.label)).toEqual(["Today", "Money", "Library", "HQ", "Yearly Log"]);
   });
 
   it("maps every screen to its tab", () => {
@@ -11,6 +11,7 @@ describe("navigation config", () => {
     for (const p of ["/money", "/money/split", "/money/stats", "/money/invest"]) expect(tabForPath(p)).toBe("money");
     expect(tabForPath("/library")).toBe("library");
     for (const p of ["/hq", "/hq/h1", "/hq/settings"]) expect(tabForPath(p)).toBe("hq");
+    expect(tabForPath("/yearly-log")).toBe("log");
   });
 
   it("puts account screens on the tab that opened them", () => {

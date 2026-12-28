@@ -3,10 +3,11 @@ import { deleteIncome, createIncome, updateIncome, updateIncomeSeries } from "..
 import { updateExpense, deleteExpense, createExpense, updateExpenseSeries } from "../api/expenses";
 import { createSplitPayment, updateSplitPayment, deleteSplitPayment } from "../api/splitPayments";
 import { createBook, updateBook, deleteBook } from "../api/booksAndDev";
+import { createYearlyLog, updateYearlyLog, deleteYearlyLog } from "../api/yearlyLog";
 import {
   createOperation, updateOperation, deleteOperation,
 } from "../api/investments";
-import type { Book, Expense, Income, Operation, SplitPayment } from "../types";
+import type { Book, Expense, Income, Operation, SplitPayment, YearlyLogEntry } from "../types";
 import { keys, patchLists, restoreLists, snapshotLists } from "./queries";
 
 // Write-side hooks used only by lazily loaded screens and sheets, kept out of
@@ -210,3 +211,7 @@ export function crud<T>(key: readonly unknown[], idOf: (t: T) => string, create:
 const opCrud = crud<Operation>(keys.operations, o => o.operationId, createOperation, updateOperation, deleteOperation);
 export const useSaveOperation = opCrud.useSave;
 export const useDeleteOperation = opCrud.useDelete;
+
+const logCrud = crud<YearlyLogEntry>(keys.yearlyLog, e => e.entryId, createYearlyLog, updateYearlyLog, deleteYearlyLog);
+export const useSaveYearlyLog = logCrud.useSave;
+export const useDeleteYearlyLog = logCrud.useDelete;

@@ -19,8 +19,8 @@ test("four columns at 1920 px in the planned order", async ({ page }) => {
   const ids = (scope: ReturnType<Page["locator"]>) => scope.locator("[data-block]").evaluateAll(els => els.map(el => el.getAttribute("data-block")));
   const wide = page.getByRole("region", { name: "Columns 2–3" });
   expect(await ids(page.getByRole("region", { name: "Column 1" }))).toEqual(["budget", "budgetStats"]);
-  expect(await ids(wide)).toEqual(["portfolioV2", "hqStats", "hq"]);
-  expect(await ids(wide.locator("[data-subcol='1']"))).toEqual(["hqStats"]);
+  expect(await ids(wide)).toEqual(["portfolioV2", "hqStats", "yearlyLog", "hq"]);
+  expect(await ids(wide.locator("[data-subcol='1']"))).toEqual(["hqStats", "yearlyLog"]);
   expect(await ids(wide.locator("[data-subcol='2']"))).toEqual(["hq"]);
   await expect(page.locator("[data-block='invest'], [data-block='investStats']")).toHaveCount(0);
   expect(await ids(page.getByRole("region", { name: "Column 4" }))).toEqual(["split", "libraryStats", "library"]);

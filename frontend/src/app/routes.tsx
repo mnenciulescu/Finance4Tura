@@ -19,6 +19,7 @@ const InvestScreen = lazy(() => import("../features/money/invest/InvestScreen"))
 const Library = lazy(() => import("../features/library/Library"));
 const HqScreen = lazy(() => import("../features/hq/HqScreen"));
 const HqSettings = lazy(() => import("../features/hq/HqSettings"));
+const YearlyLog = lazy(() => import("../features/yearly-log/YearlyLogScreen"));
 const Settings = lazy(() => import("../features/account/settings/Settings"));
 const Backstage = lazy(() => import("../features/account/backstage/Backstage"));
 const Admin = lazy(() => import("../features/account/admin/Admin"));
@@ -100,6 +101,8 @@ function MobileRoutes() {
           <Route path="/hq" element={<HqScreen />} />
           <Route path="/hq/settings" element={<HqSettings />} />
           <Route path="/hq/:locationId" element={<HqScreen />} />
+
+          <Route path="/yearly-log" element={<YearlyLog />} />
 
           <Route path="/settings" element={<Settings />} />
           <Route path="/backstage" element={settings.backstageEnabled ? <Backstage /> : <Navigate to="/" replace />} />

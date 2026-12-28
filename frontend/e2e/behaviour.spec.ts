@@ -65,6 +65,28 @@ test("tab switches replace history: back from Library returns to Today", async (
   await expect(page).toHaveURL(/\/$/);
 });
 
+test("Yearly Log tab: latest year, previous three on demand, fits five tabs", async ({ page }) => {
+  await ready(page, "/");
+  await page.getByRole("button", { name: "Yearly Log", exact: true }).click();
+  await expect(page).toHaveURL(/\/yearly-log$/);
+  const year = new Date().getFullYear();
+  const years = () => page.locator("[data-year]").evaluateAll(els => els.map(el => Number(el.getAttribute("data-year"))));
+  await expect(page.locator("[data-year]")).toHaveCount(1);
+  expect(await years()).toEqual([year]);
+  await page.getByRole("button", { name: /Show Previous 3 Years/ }).click();
+  expect(await years()).toEqual([year, year - 1, year - 2, year - 3]);
+  await page.getByRole("button", { name: /Hide Previous 3 Years/ }).click();
+  expect(await years()).toEqual([year]);
+  // Five tab labels on one line, inside the bar.
+  const nav = page.getByRole("navigation", { name: "Main" });
+  for (const label of ["Today", "Money", "Library", "HQ", "Yearly Log"]) {
+    const box = await nav.getByRole("button", { name: label, exact: true }).locator("span").boundingBox();
+    expect(box!.height).toBeLessThan(20);
+  }
+  await page.goBack();
+  await expect(page).toHaveURL(/\/$/);
+});
+
 test("edge swipe goes back on iPhone only", async ({ page }, info) => {
   await ready(page, "/");
   await page.getByRole("button", { name: "Account", exact: true }).click();
@@ -109,7 +131,7 @@ for (const width of [360, 393, 430]) {
   for (const theme of ["light", "dark"]) {
     test(`no horizontal overflow at ${width}px (${theme})`, async ({ page }) => {
       await page.setViewportSize({ width, height: 860 });
-      for (const path of ["/", "/money", "/money/split", "/money/stats", "/money/invest", "/library", "/hq", "/hq/h1", "/settings", "/admin"]) {
+      for (const path of ["/", "/money", "/money/split", "/money/stats", "/money/invest", "/library", "/hq", "/hq/h1", "/yearly-log", "/settings", "/admin"]) {
         await page.goto(`${path}?theme=${theme}`);
         await expect(page.getByRole("navigation", { name: "Main" })).toBeVisible();
         await page.waitForTimeout(150);

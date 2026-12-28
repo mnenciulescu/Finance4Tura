@@ -44,12 +44,14 @@ export interface TextFieldProps {
   align?: "start" | "end";
   name?: string;
   multiline?: boolean;
+  /** Visible lines of a multiline field (default 3). */
+  rows?: number;
   "aria-label"?: string;
 }
 
 export function TextField({
   label, value, onChange, placeholder, type = "text", inputMode, autoComplete, autoCapitalize, enterKeyHint,
-  error, isDisabled, autoFocus, suffix, row = true, align = "start", name, multiline,
+  error, isDisabled, autoFocus, suffix, row = true, align = "start", name, multiline, rows = 3,
 }: TextFieldProps) {
   const field = (
     <AriaTextField
@@ -66,7 +68,7 @@ export function TextField({
       {row && <Label className={s.fieldLabel}>{label}</Label>}
       <div className={s.inputWrap}>
         {multiline ? (
-          <TextArea className={[s.input, s.textarea].join(" ")} placeholder={placeholder} rows={3} />
+          <TextArea className={[s.input, s.textarea].join(" ")} placeholder={placeholder} rows={rows} />
         ) : (
           <Input
             className={[s.input, align === "end" ? s.alignEnd : ""].join(" ")}

@@ -18,7 +18,7 @@
 }
 .inner {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(5, 1fr);
   max-width: var(--app-max-w);
   margin: 0 auto;
   height: var(--tabbar-h);
@@ -44,4 +44,5 @@
   line-height: var(--lh-caption2);
   font-weight: 500;
   letter-spacing: 0.01em;
+  white-space: nowrap;
 }

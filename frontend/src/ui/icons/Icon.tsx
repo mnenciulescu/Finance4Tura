@@ -63,6 +63,21 @@ const G: Record<string, Glyph> = {
     </>,
   },
 
+  yearlyLog: {
+    line: <>
+      <circle cx="7" cy="6" r="2.25" />
+      <circle cx="7" cy="12" r="2.25" />
+      <circle cx="7" cy="18" r="2.25" />
+      <path d="M7 8.25v1.5M7 14.25v1.5M12 6h8M12 12h8M12 18h5" />
+    </>,
+    fill: <>
+      <circle cx="7" cy="6" r="2.25" fill="currentColor" />
+      <circle cx="7" cy="12" r="2.25" fill="currentColor" />
+      <circle cx="7" cy="18" r="2.25" fill="currentColor" />
+      <path d="M7 8.25v1.5M7 14.25v1.5M12 6h8M12 12h8M12 18h5" />
+    </>,
+  },
+
   // ── Actions ───────────────────────────────────────────────────────────────
   plus:        { line: <path d="M12 5v14M5 12h14" /> },
   plusCircle:  { line: <><circle cx="12" cy="12" r="8.5" /><path d="M12 8.5v7M8.5 12h7" /></> },
@@ -124,7 +139,7 @@ const G: Record<string, Glyph> = {
   reorder:     { line: <path d="M5 9h14M5 15h14" /> },
 };
 
-export type IconName = keyof typeof G | "today" | "money" | "library" | "hq";
+export type IconName = keyof typeof G | "today" | "money" | "library" | "hq" | "yearlyLog";
 
 export interface IconProps extends Omit<SVGProps<SVGSVGElement>, "name"> {
   name: IconName;

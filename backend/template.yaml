@@ -21,6 +21,7 @@ Globals:
         PV2_ASSETS_TABLE: PortfolioV2_Assets
         PV2_SNAPSHOTS_TABLE: PortfolioV2_Snapshots
         PV2_RUNS_TABLE: PortfolioV2_Runs
+        YEARLY_LOG_TABLE: YearlyLog
 
 Parameters:
   CognitoUserPoolArn:
@@ -133,6 +134,18 @@ Resources:
           AttributeType: S
       KeySchema:
         - AttributeName: bookId
+          KeyType: HASH
+
+  YearlyLogTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: YearlyLog
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: entryId
+          AttributeType: S
+      KeySchema:
+        - AttributeName: entryId
           KeyType: HASH
 
   AppSettingsTable:
@@ -621,6 +634,43 @@ Resources:
             Method: DELETE
 
   # ──────────────────────────────────────────
+  # Yearly Log
+  # ──────────────────────────────────────────
+  YearlyLogFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: src/handlers/yearlyLog.handler
+      CodeUri: .
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref YearlyLogTable
+      Events:
+        YearlyLogGet:
+          Type: Api
+          Properties:
+            RestApiId: !Ref Api
+            Path: /yearly-log
+            Method: GET
+        YearlyLogPost:
+          Type: Api
+          Properties:
+            RestApiId: !Ref Api
+            Path: /yearly-log
+            Method: POST
+        YearlyLogPut:
+          Type: Api
+          Properties:
+            RestApiId: !Ref Api
+            Path: /yearly-log/{entryId}
+            Method: PUT
+        YearlyLogDelete:
+          Type: Api
+          Properties:
+            RestApiId: !Ref Api
+            Path: /yearly-log/{entryId}
+            Method: DELETE
+
+  # ──────────────────────────────────────────
   # App Settings (global; GET is public)
   # ──────────────────────────────────────────
   AppSettingsFunction:
@@ -939,6 +989,7 @@ Resources:
                 - !Sub "arn:aws:dynamodb:${AWS::Region}:${AWS::AccountId}:table/PortfolioV2_Assets"
                 - !Sub "arn:aws:dynamodb:${AWS::Region}:${AWS::AccountId}:table/PortfolioV2_Snapshots"
                 - !Sub "arn:aws:dynamodb:${AWS::Region}:${AWS::AccountId}:table/PortfolioV2_Runs"
+                - !Sub "arn:aws:dynamodb:${AWS::Region}:${AWS::AccountId}:table/YearlyLog"
             - Effect: Allow
               Action:
                 - ssm:GetParameter

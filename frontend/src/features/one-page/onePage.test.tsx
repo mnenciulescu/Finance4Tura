@@ -35,6 +35,10 @@ vi.mock("../../api/investments", async orig => ({
 }));
 vi.mock("../../api/fxRates", async orig => ({ ...(await orig<object>()), getFxRates: () => Promise.resolve({ rates: null, updatedAt: null }) }));
 vi.mock("../../api/booksAndDev", async orig => ({ ...(await orig<object>()), listBooks: () => Promise.resolve(BOOKS) }));
+vi.mock("../../api/yearlyLog", async orig => ({
+  ...(await orig<object>()),
+  listYearlyLog: () => Promise.resolve([{ entryId: "y1", year: 2026, category: "Home", details: "Kitchen" }]),
+}));
 vi.mock("../../api/headquarters", async orig => ({
   ...(await orig<object>()),
   listLocations: () => Promise.resolve([{ hqId: "h1", name: "Politehnicii", order: 1 }, { hqId: "h2", name: "Mosoaia", order: 2 }]),
@@ -64,11 +68,11 @@ beforeEach(() => {
 });
 
 describe("One-Page — layout", () => {
-  it("shows all eight blocks, without the old Investments ones", async () => {
+  it("shows all nine blocks, without the old Investments ones", async () => {
     renderPage();
     for (const name of [
       "Budget", "Budget Statistics", "Split Payments", "Portfolio v2",
-      "HQ Statistics", "HQ", "Library Statistics", "Library",
+      "HQ Statistics", "Yearly Log", "HQ", "Library Statistics", "Library",
     ]) {
       expect(await screen.findByRole("heading", { name, level: 2 })).toBeInTheDocument();
     }

@@ -5,7 +5,7 @@ import { ONE_PAGE_MIN_WIDTH } from "./onePage";
 
 export const ADMIN_USER = "nenciulescu";
 
-export type TabId = "today" | "money" | "library" | "hq";
+export type TabId = "today" | "money" | "library" | "hq" | "log";
 
 export interface TabDef {
   id: TabId;
@@ -21,6 +21,7 @@ export const TABS: TabDef[] = [
   { id: "money",   label: "Money",   icon: "money",   root: "/money",   owns: p => p === "/money" || p.startsWith("/money/") },
   { id: "library", label: "Library", icon: "library", root: "/library", owns: p => p === "/library" || p.startsWith("/library/") },
   { id: "hq",      label: "HQ",      icon: "hq",      root: "/hq",      owns: p => p === "/hq" || p.startsWith("/hq/") },
+  { id: "log",     label: "Yearly Log", icon: "yearlyLog", root: "/yearly-log", owns: p => p === "/yearly-log" },
 ];
 
 /** Screens pushed from the account sheet onto whichever tab opened them. */

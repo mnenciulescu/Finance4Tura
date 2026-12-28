@@ -17,10 +17,10 @@ const renderShell = (route = "/", username = "nenciulescu") =>
   );
 
 describe("tab bar", () => {
-  it("has Today · Money · Library · HQ with the current tab marked", () => {
+  it("has Today · Money · Library · HQ · Yearly Log with the current tab marked", () => {
     renderShell("/");
     const nav = screen.getByRole("navigation", { name: "Main" });
-    expect(within(nav).getAllByRole("button").map(b => b.textContent)).toEqual(["Today", "Money", "Library", "HQ"]);
+    expect(within(nav).getAllByRole("button").map(b => b.textContent)).toEqual(["Today", "Money", "Library", "HQ", "Yearly Log"]);
     expect(within(nav).getByRole("button", { name: "Today" })).toHaveAttribute("aria-current", "page");
   });
 

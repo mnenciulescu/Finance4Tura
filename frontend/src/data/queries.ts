@@ -7,7 +7,8 @@ import { listSplitPayments, updateSplitPayment } from "../api/splitPayments";
 import { listBooks } from "../api/booksAndDev";
 import { listOperations } from "../api/investments";
 import { getFxRates } from "../api/fxRates";
-import type { Book, Expense, FxRates, Income, Occurrence, Operation, SplitPayment } from "../types";
+import { listYearlyLog } from "../api/yearlyLog";
+import type { Book, Expense, FxRates, Income, Occurrence, Operation, SplitPayment, YearlyLogEntry } from "../types";
 
 /* ── Keys ─────────────────────────────────────────────────────────────────── */
 
@@ -21,6 +22,7 @@ export const keys = {
   resolveIncome: (date: string) => ["resolveIncome", date] as const,
   splits: ["splitPayments"] as const,
   books: ["books"] as const,
+  yearlyLog: ["yearlyLog"] as const,
   operations: ["operations"] as const,
   fx: ["fxRates"] as const,
   hqLocations: ["hq", "locations"] as const,
@@ -154,6 +156,11 @@ export function setSplitOccurrencesLocal(qc: QueryClient, id: string, occurrence
 /** Saves only `{ occurrences }` — never occurrenceCount, so a save cannot resize the series. */
 export const saveSplitOccurrences = (id: string, occurrences: Occurrence[]) =>
   updateSplitPayment(id, { occurrences });
+
+/* ── Yearly Log ───────────────────────────────────────────────────────────── */
+
+export const useYearlyLog = () =>
+  useQuery({ queryKey: keys.yearlyLog, queryFn: () => listYearlyLog() as Promise<YearlyLogEntry[]> });
 
 /* ── Books ────────────────────────────────────────────────────────────────── */
 

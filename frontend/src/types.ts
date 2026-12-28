@@ -80,6 +80,17 @@ export interface Book {
   updatedAt?: string;
 }
 
+/** One Yearly Log entry: what happened in a category during a year. */
+export interface YearlyLogEntry {
+  entryId: string;
+  year: number;
+  category: string;
+  /** Free text, several lines. */
+  details: string;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
 export interface HqLocation { hqId: string; name: string; address?: string; order?: number; createdAt?: string; }
 
 export interface HqParameter {

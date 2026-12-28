@@ -102,4 +102,11 @@ const pv2Snapshots = [];
 });
 const pv2Ai = { configured: true, keyUpdatedAt: `${y}-11-01T10:00:00Z`, model: "claude-opus-5-5", maxSearches: 5, enabled: true };
 
-export const db = { incomes, expenses, splits, books, operations, fx, locations, templates, entries, users, pv2Assets, pv2Snapshots, pv2Ai };
+// Yearly Log: invented entries for this year and the four before it.
+const thisYear = new Date().getFullYear();
+const yearlyLog = [0, 1, 2, 3, 4].flatMap(back => ["Finance", "Home", "Vacations"].map((category, i) => ({
+  entryId: `y${back}-${i}`, year: thisYear - back, category,
+  details: back === 0 && category === "Home" ? "" : `${category} notes for ${thisYear - back}\n- first point\n- second point with a much longer line of text that has to wrap on a narrow phone screen`,
+})));
+
+export const db = { yearlyLog, incomes, expenses, splits, books, operations, fx, locations, templates, entries, users, pv2Assets, pv2Snapshots, pv2Ai };
