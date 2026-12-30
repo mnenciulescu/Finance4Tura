@@ -68,7 +68,7 @@ The core model is simple: **income defines a period, and every expense belongs t
 | Layer | Technology |
 |---|---|
 | Frontend | React 19, Vite, React Router, Recharts, Day.js, Axios, PWA (vite-plugin-pwa) |
-| Backend | AWS SAM, Node.js 22, AWS Lambda |
+| Backend | AWS SAM, Node.js 24, AWS Lambda |
 | Database | AWS DynamoDB (on-demand) |
 | Auth | AWS Cognito User Pool + Google Identity Services (GIS) |
 | Hosting | S3 (frontend assets) + CloudFront |
@@ -83,7 +83,7 @@ The core model is simple: **income defines a period, and every expense belongs t
 
 ### Prerequisites
 
-- Node.js 22+
+- Node.js 24+
 - AWS CLI configured for account `980921747943`
 - [AWS SAM CLI](https://docs.aws.amazon.com/serverless-application-model/latest/developerguide/install-sam-cli.html) (backend deploys only)
 

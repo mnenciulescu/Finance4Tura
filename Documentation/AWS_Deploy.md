@@ -24,7 +24,7 @@ How the AWS environment is built. Use it to rebuild from scratch or to understan
 
 - AWS CLI installed and configured (`aws configure`)
 - AWS SAM CLI (`brew install aws-sam-cli`)
-- Node.js 22+
+- Node.js 24+
 - An AWS account with sufficient IAM permissions
 
 ---

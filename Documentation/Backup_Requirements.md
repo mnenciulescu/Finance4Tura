@@ -151,7 +151,7 @@ On failure it still returns 200, with `"ok": false` and an `"error"` message.
 
 - Handler: `backend/src/handlers/adminBackup.mjs`
 - SAM function: `AdminBackupFunction`
-  - Runtime `nodejs22.x` (global), timeout **300 s**, memory **512 MB**
+  - Runtime `nodejs24.x` (global), timeout **300 s**, memory **512 MB**
   - Environment: `GDRIVE_BACKUP_FOLDER_ID`
   - IAM: `dynamodb:Scan` on the 13 tables (a test checks the list against `template.yaml`); `ssm:GetParameter` and `ssm:PutParameter` on `/finance4tura/gdrive-oauth2`
 

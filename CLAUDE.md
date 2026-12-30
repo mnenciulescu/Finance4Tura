@@ -86,7 +86,7 @@ aws cloudfront create-invalidation --distribution-id E1O9C9K6CO439 --paths "/*" 
 ## Architecture
 
 ### Backend
-- **Runtime**: Node.js 22 (`nodejs22.x`), AWS Lambda via AWS SAM (`backend/template.yaml`)
+- **Runtime**: Node.js 24 (`nodejs24.x`), AWS Lambda via AWS SAM (`backend/template.yaml`)
 - **Database**: AWS DynamoDB. `lib/dynamo.mjs` builds a plain client — no endpoint override.
 - All infrastructure defined in `template.yaml`; deploy config in `samconfig.toml`
 - One Lambda per module, routing on method + path inside the handler
